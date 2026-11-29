@@ -1,6 +1,6 @@
 # fleetcore-api: Project context and workflows
 
-GitPageDocs **0.0.30** · 1.0.0 · 2026-11-24
+GitPageDocs **0.0.32** · 1.0.0 · 2026-11-24
 
 ## Context
 
@@ -58,9 +58,9 @@ Dependencies, commands, endpoints, variables, contracts and tests are in the [so
 
 - [docker-compose.yml](https://github.com/Vidigal-code/fleetcore-api/blob/a0b587d48f6701f76facddd40828cd47c0c6fbb2/docker-compose.yml)
 
-## Documentation navigation with GitPageDocs 0.0.30
+## Documentation navigation with GitPageDocs 0.0.32
 
-This guide describes the GitPageDocs **0.0.30** runtime. This project's documentation version remains **1.0.0**. Updating text and configuration does not itself update the runtime deployed by the workflow.
+This guide describes the GitPageDocs **0.0.32** runtime. This project's documentation version remains **1.0.0**. Updating text and configuration does not itself update the runtime deployed by the workflow.
 
 ### Tag-based contents
 
