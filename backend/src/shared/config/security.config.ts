@@ -12,10 +12,6 @@ export interface SecurityConfig {
     allowCredentials: boolean;
     maxAge: number;
   };
-  rateLimit: {
-    ttl: number;
-    limit: number;
-  };
   headers: {
     hsts: {
       enabled: boolean;
@@ -83,10 +79,6 @@ export default registerAs(
         false,
       ),
       maxAge: parseNumber(process.env.SECURITY_CORS_MAX_AGE, 600),
-    },
-    rateLimit: {
-      ttl: parseNumber(process.env.SECURITY_RATE_LIMIT_TTL, 60),
-      limit: parseNumber(process.env.SECURITY_RATE_LIMIT_MAX, 100),
     },
     headers: {
       hsts: {

@@ -14,6 +14,7 @@ import { InlineMessage } from '@/shared/ui/inline-message';
 import { InputField } from '@/shared/ui/input-field';
 import { SelectField } from '@/shared/ui/select-field';
 import { Stack, Surface } from '@/shared/ui/layout-primitives';
+import { VEHICLE_YEAR_MIN, VEHICLE_YEAR_MAX } from '@/shared/schemas';
 
 import {
   vehicleSchema,
@@ -28,7 +29,7 @@ export interface VehicleFormProps {
   submitting?: boolean;
   errorMessage?: string | null;
   successMessage?: string | null;
-  onSubmit: (payload: VehicleFormValues) => Promise<void> | void;
+  onSubmit: (payload: VehicleFormValues) => Promise<boolean>;
   onCancel?: () => void;
   className?: string;
   showHeader?: boolean;
@@ -106,8 +107,8 @@ export const VehicleForm = ({
       ...values,
       licensePlate: formatLicensePlate(values.licensePlate),
     };
-    await onSubmit(payload);
-    if (mode === 'create') {
+    const saved = await onSubmit(payload);
+    if (saved && mode === 'create') {
       form.reset(emptyValues);
       setBrandFilter('');
     }
@@ -181,8 +182,8 @@ export const VehicleForm = ({
         <InputField
           label="Ano"
           type="number"
-          min={1980}
-          max={new Date().getFullYear() + 1}
+          min={VEHICLE_YEAR_MIN}
+          max={VEHICLE_YEAR_MAX}
           {...form.register('year', { valueAsNumber: true })}
           error={form.formState.errors.year?.message ?? null}
         />

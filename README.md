@@ -28,10 +28,14 @@ Para desenvolvimento, copie o `.env` configurado para `backend/.env`, use localh
 ### Fluxo e segurança
 
 - CRUD de marcas, modelos e veículos; usuários com autoria, datas e relacionamentos. Rotas de negócio exigem JWT/permissões. Login é público; cadastro exige administrador autenticado.
-- Alterações invalidam o cache de veículos. REDIS_TTL_SECONDS define expiração. Alterar a marca do modelo também invalida buscas por marca.
-- Ao concluir a resposta HTTP, a API publica auditoria no Redis, sem bloquear a resposta e sem conexão Mongo ou outbox. O worker aguarda persistência idempotente por eventId antes de concluir o job.
+- Excluir um modelo que ainda possui veículos retorna HTTP 409. Para retirar a marca de um modelo, envie `brandId: null`; omitir o campo mantém a associação. Novos registros guardam o identificador estável do usuário em `created_by`; registros históricos e seeds são preservados.
+- Alterações mudam a geração do cache de veículos. Uma consulta iniciada antes da alteração só pode preencher sua geração antiga, que expira por `REDIS_TTL_SECONDS`. Alterar a marca do modelo também invalida buscas por marca.
+- Senhas mantêm os caracteres exatos, incluindo espaços e símbolos. Textos são normalizados sem gravar entidades HTML. Trocar a senha revoga a sessão usada na operação e exige novo login; outras sessões já abertas seguem válidas até sua expiração ou logout.
+- `RATE_LIMIT_*` configura o único limitador, compartilhado no Redis por usuário/IP e rota. Não há deduplicação genérica de requisições por `Idempotency-Key`; a idempotência descrita abaixo se aplica aos eventos de auditoria.
+- Ao concluir a resposta HTTP, a API publica auditoria no Redis, sem bloquear a resposta e sem conexão Mongo ou outbox. O worker inicia o consumo após a preparação dos índices Mongo e aguarda persistência idempotente por eventId antes de concluir o job.
 - Retry exponencial limitado para erros transitórios. O estado failed retido do BullMQ é a DLQ. Corrija a causa e execute job.retry() pela API BullMQ; não repita o cadastro HTTP para recuperar auditoria.
-- SQL e Redis não compartilham transação. Falha antes do enqueue pode impedir entrega e deve ser investigada nos logs. AOF e noeviction exigem capacidade e backups; não garantem perda zero em falha de máquina.
+- SQL e Redis não compartilham transação. Se a invalidação do cache falhar depois do commit, confira o estado antes de repetir a gravação. Falha antes do enqueue pode impedir entrega e deve ser investigada nos logs. AOF e noeviction exigem capacidade e backups; não garantem perda zero em falha de máquina.
+- A auditoria também observa rejeições por JSON malformado (400), CORS (403), autenticação (401) e rota inexistente (404), com um evento por resposta. Como depende do encerramento da resposta, desconexões prematuras e falhas antes do enqueue continuam sem garantia de entrega.
 - O frontend não repete mutations automaticamente; consultas só repetem erros transitórios.
 
 Fila: AUDIT_QUEUE_NAME, AUDIT_MAX_ATTEMPTS (inclui primeira tentativa), AUDIT_RETRY_DELAY_MS, AUDIT_COMPLETED_RETENTION e WORKER_CONCURRENCY. Jobs falhos não expiram automaticamente.
@@ -109,10 +113,14 @@ For development, copy the configured `.env` to `backend/.env`, use localhost for
 ### Flow and security
 
 - CRUD for brands, models, and vehicles; users with authorship, timestamps, and relationships. Business routes require JWT authentication and permissions. Login is public; registration requires an authenticated administrator.
-- Changes invalidate the vehicle cache. REDIS_TTL_SECONDS controls expiration. Changing a model's brand also invalidates searches by brand.
-- When an HTTP response finishes, the API publishes an audit event to Redis without blocking the response and without a Mongo connection or outbox. The worker waits for idempotent persistence by eventId before completing the job.
+- Deleting a model that still has vehicles returns HTTP 409. To remove a model's brand, send `brandId: null`; omitting the field keeps the association. New records store the stable user identifier in `created_by`; historical records and seeds are preserved.
+- Changes rotate the vehicle cache generation. A query started before a change can only populate its old generation, which expires through `REDIS_TTL_SECONDS`. Changing a model's brand also invalidates searches by brand.
+- Passwords retain their exact characters, including spaces and symbols. Text is normalized without storing HTML entities. Changing a password revokes the session used for that operation and requires a new login; other existing sessions remain valid until expiration or logout.
+- `RATE_LIMIT_*` configures the single rate limiter, shared through Redis per user/IP and route. There is no generic request deduplication through `Idempotency-Key`; the idempotency described below applies to audit events.
+- When an HTTP response finishes, the API publishes an audit event to Redis without blocking the response and without a Mongo connection or outbox. The worker starts consuming after Mongo indexes are ready and waits for idempotent persistence by eventId before completing the job.
 - Bounded exponential retries handle transient errors. BullMQ's retained failed state serves as the DLQ. Fix the underlying cause and call job.retry() through the BullMQ API; do not repeat an HTTP registration request to recover an audit event.
 - SQL and Redis do not share a transaction. A failure before enqueueing can prevent delivery and must be investigated through logs. AOF and noeviction require capacity planning and backups; they do not guarantee zero data loss during machine failure.
+- Auditing also observes malformed JSON (400), CORS (403), authentication (401), and missing-route (404) rejections, with one event per response. Because it depends on response completion, premature disconnects and failures before enqueueing still have no delivery guarantee.
 - The frontend does not retry mutations automatically; queries retry transient errors only.
 
 Queue settings: AUDIT_QUEUE_NAME, AUDIT_MAX_ATTEMPTS (includes the first attempt), AUDIT_RETRY_DELAY_MS, AUDIT_COMPLETED_RETENTION, and WORKER_CONCURRENCY. Failed jobs do not expire automatically.

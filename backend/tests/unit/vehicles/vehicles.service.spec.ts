@@ -63,7 +63,6 @@ describe('VehiclesService', () => {
     repositoryCache = {
       fetch: jest.fn(),
       invalidate: jest.fn(),
-      invalidateKey: jest.fn(),
     } as unknown as jest.Mocked<RepositoryCacheService>;
 
     configService = {
@@ -135,12 +134,8 @@ describe('VehiclesService', () => {
     expect(repositoryCache.invalidate).toHaveBeenCalledWith(
       VEHICLE_CACHE_NAMESPACE,
     );
-    expect(repositoryCache.invalidate).not.toHaveBeenCalledWith(
+    expect(repositoryCache.invalidate).toHaveBeenCalledWith(
       VEHICLE_DETAIL_CACHE_NAMESPACE,
-    );
-    expect(repositoryCache.invalidateKey).toHaveBeenCalledWith(
-      VEHICLE_DETAIL_CACHE_NAMESPACE,
-      result.id,
     );
     expect(result.licensePlate).toBe('ABC1D23');
   });

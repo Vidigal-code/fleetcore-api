@@ -6,6 +6,9 @@ import { CreateBrandDto } from '../../../src/modules/fleet/dto/create-brand.dto'
 import { CreateModelDto } from '../../../src/modules/fleet/dto/create-model.dto';
 import { CreateVehicleDto } from '../../../src/modules/fleet/dto/create-vehicle.dto';
 import { QueryVehiclesDto } from '../../../src/modules/fleet/dto/query-vehicles.dto';
+import { UpdateBrandDto } from '../../../src/modules/fleet/dto/update-brand.dto';
+import { UpdateModelDto } from '../../../src/modules/fleet/dto/update-model.dto';
+import { UpdateVehicleDto } from '../../../src/modules/fleet/dto/update-vehicle.dto';
 import { LoginDto } from '../../../src/modules/auth/dto/login.dto';
 import { RegisterDto } from '../../../src/modules/auth/dto/register.dto';
 
@@ -30,6 +33,28 @@ const isValid = <T extends object>(
 ): boolean => failingProperties(dto, payload).length === 0;
 
 describe('DTO validation', () => {
+  it('allows null only for clearing an existing model brand', () => {
+    expect(isValid(UpdateModelDto, { brandId: null })).toBe(true);
+    expect(
+      failingProperties(CreateModelDto, { name: 'Model', brandId: null }),
+    ).toContain('brandId');
+    expect(failingProperties(UpdateModelDto, { name: null })).toContain('name');
+    expect(failingProperties(UpdateBrandDto, { name: null })).toContain('name');
+    expect(failingProperties(UpdateVehicleDto, { year: null })).toContain(
+      'year',
+    );
+  });
+
+  it.each([CreateBrandDto, CreateModelDto])(
+    'keeps %p names within the shared client contract',
+    (dto) => {
+      expect(isValid(dto, { name: 'A'.repeat(120) })).toBe(true);
+      expect(failingProperties(dto, { name: 'A'.repeat(121) })).toContain(
+        'name',
+      );
+    },
+  );
+
   describe('CreateBrandDto', () => {
     it('accepts a non-empty name', () => {
       expect(isValid(CreateBrandDto, { name: 'Aivacol' })).toBe(true);
@@ -90,6 +115,24 @@ describe('DTO validation', () => {
         failingProperties(CreateVehicleDto, { ...valid, year: 1800 }),
       ).toContain('year');
     });
+
+    it('rejects a fractional manufacturing year', () => {
+      expect(
+        failingProperties(CreateVehicleDto, { ...valid, year: 2024.5 }),
+      ).toContain('year');
+    });
+
+    it.each(['chassis', 'renavam'])(
+      'rejects %s values that exceed SQL storage',
+      (field) => {
+        expect(
+          failingProperties(CreateVehicleDto, {
+            ...valid,
+            [field]: 'A'.repeat(101),
+          }),
+        ).toContain(field);
+      },
+    );
 
     it('rejects a non-UUID modelId', () => {
       expect(

@@ -15,7 +15,7 @@ import { VehicleOrmEntity } from './vehicle.orm-entity';
 @Entity({ name: 'models' })
 export class ModelOrmEntity extends AuditableEntity {
   @Column()
-  @Index()
+  @Index('IDX_models_name', { unique: true })
   name!: string;
 
   @ManyToOne(() => BrandOrmEntity, (brand) => brand.models, {

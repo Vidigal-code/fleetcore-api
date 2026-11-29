@@ -18,7 +18,6 @@ Commit: `a0b587d48f6701f76facddd40828cd47c0c6fbb2`. GitPageDocs: `0.0.33`.
 | `@nestjs/platform-express` | `^11.0.1` | [backend/package.json](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/package.json) / dependencies |
 | `@nestjs/swagger` | `^11.4.4` | [backend/package.json](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/package.json) / dependencies |
 | `@nestjs/terminus` | `^11.1.1` | [backend/package.json](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/package.json) / dependencies |
-| `@nestjs/throttler` | `^6.5.0` | [backend/package.json](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/package.json) / dependencies |
 | `@nestjs/typeorm` | `^11.0.0` | [backend/package.json](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/package.json) / dependencies |
 | `bcryptjs` | `^2.4.3` | [backend/package.json](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/package.json) / dependencies |
 | `class-transformer` | `^0.5.1` | [backend/package.json](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/package.json) / dependencies |
@@ -229,8 +228,6 @@ Nomes extraídos apenas dos arquivos de exemplo e das referências a variáveis 
 | `SECURITY_HSTS_PRELOAD` | [backend/src/shared/config/security.config.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/shared/config/security.config.ts) |
 | `SECURITY_ORIGIN_AGENT_CLUSTER` | [backend/envexample.txt](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/envexample.txt), [backend/src/shared/config/security.config.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/shared/config/security.config.ts), [envexample.txt](https://github.com/Vidigal-code/fleetcore-api/blob/main/envexample.txt) |
 | `SECURITY_PERMISSIONS_POLICY` | [backend/src/shared/config/security.config.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/shared/config/security.config.ts) |
-| `SECURITY_RATE_LIMIT_MAX` | [backend/envexample.txt](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/envexample.txt), [backend/src/shared/config/security.config.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/shared/config/security.config.ts), [envexample.txt](https://github.com/Vidigal-code/fleetcore-api/blob/main/envexample.txt) |
-| `SECURITY_RATE_LIMIT_TTL` | [backend/envexample.txt](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/envexample.txt), [backend/src/shared/config/security.config.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/shared/config/security.config.ts), [envexample.txt](https://github.com/Vidigal-code/fleetcore-api/blob/main/envexample.txt) |
 | `SECURITY_REFERRER_POLICY` | [backend/src/shared/config/security.config.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/shared/config/security.config.ts) |
 | `SECURITY_XSS_PROTECTION` | [backend/src/shared/config/security.config.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/shared/config/security.config.ts) |
 | `SEED_VEHICLES_FILE` | [backend/src/database/seed-vehicles.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/database/seed-vehicles.ts) |
@@ -278,7 +275,6 @@ Nomes extraídos apenas dos arquivos de exemplo e das referências a variáveis 
 - [backend/tests/unit/fleet/brands.service.spec.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/tests/unit/fleet/brands.service.spec.ts)
 - [backend/tests/unit/fleet/models.service.spec.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/tests/unit/fleet/models.service.spec.ts)
 - [backend/tests/unit/security/sanitize.pipe.spec.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/tests/unit/security/sanitize.pipe.spec.ts)
-- [backend/tests/unit/shared/idempotency.service.spec.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/tests/unit/shared/idempotency.service.spec.ts)
 - [backend/tests/unit/shared/rate-limit.service.spec.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/tests/unit/shared/rate-limit.service.spec.ts)
 - [backend/tests/unit/shared/redis-lock.service.spec.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/tests/unit/shared/redis-lock.service.spec.ts)
 - [backend/tests/unit/shared/unit-of-work.spec.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/tests/unit/shared/unit-of-work.spec.ts)

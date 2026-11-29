@@ -1,4 +1,4 @@
-import { INestApplication, Logger } from '@nestjs/common';
+import { ForbiddenException, INestApplication, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 import type { NextFunction, Request, Response } from 'express';
@@ -85,7 +85,7 @@ const configureCors = (app: INestApplication, security: SecurityConfig) => {
       headerLogger.warn(
         `Blocked CORS request: ${evaluation.reason ?? 'Unknown reason'}`,
       );
-      callback(new Error('CORS origin not allowed'), false);
+      callback(new ForbiddenException('CORS origin not allowed'), false);
     },
   };
 

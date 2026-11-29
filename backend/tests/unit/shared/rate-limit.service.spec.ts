@@ -3,20 +3,18 @@ import type { RedisService } from '../../../src/shared/cache/redis.service';
 
 describe('RateLimitService', () => {
   let counters: Map<string, number>;
-  let client: { incr: jest.Mock; expire: jest.Mock; ttl: jest.Mock };
+  let client: { eval: jest.Mock };
   let redis: jest.Mocked<RedisService>;
   let service: RateLimitService;
 
   beforeEach(() => {
     counters = new Map();
     client = {
-      incr: jest.fn((key: string) => {
+      eval: jest.fn((_script: string, _keyCount: number, key: string) => {
         const next = (counters.get(key) ?? 0) + 1;
         counters.set(key, next);
-        return Promise.resolve(next);
+        return Promise.resolve([next, 60]);
       }),
-      expire: jest.fn().mockResolvedValue(1),
-      ttl: jest.fn().mockResolvedValue(60),
     };
 
     redis = {
@@ -40,10 +38,14 @@ describe('RateLimitService', () => {
     expect(third.retryAfter).toBe(60);
   });
 
-  it('sets the window expiry only on the first hit', async () => {
-    await service.consume('ip:1:endpoint:GET:/x', 5, 60);
-    await service.consume('ip:1:endpoint:GET:/x', 5, 60);
-
-    expect(client.expire).toHaveBeenCalledTimes(1);
+  it('reports the remaining window rather than renewing the retry delay', async () => {
+    client.eval.mockResolvedValueOnce([2, 15]);
+    const result = await service.consume('ip:1:endpoint:GET:/x', 1, 60);
+    expect(result).toEqual({
+      allowed: false,
+      limit: 1,
+      remaining: 0,
+      retryAfter: 15,
+    });
   });
 });

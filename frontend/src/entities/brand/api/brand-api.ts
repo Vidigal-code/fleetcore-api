@@ -3,6 +3,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { fleetClient } from '@/shared/api/fleet-client';
+import { modelKeys } from '@/entities/model/api/model-api';
+import { vehicleKeys } from '@/entities/vehicle/api/vehicle-api';
 
 import type {
   Brand,
@@ -62,8 +64,12 @@ export const useDeleteBrandMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: deleteBrand,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: brandKeys.all });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: brandKeys.all }),
+        queryClient.invalidateQueries({ queryKey: modelKeys.all }),
+        queryClient.invalidateQueries({ queryKey: vehicleKeys.all }),
+      ]);
     },
   });
 };

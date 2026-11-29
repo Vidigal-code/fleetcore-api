@@ -9,11 +9,7 @@ type Sanitizable =
   | null
   | undefined;
 
-const escapeHtml = (value: string): string =>
-  value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;');
+const CREDENTIAL_FIELDS = new Set(['password', 'oldPassword', 'newPassword']);
 
 const removeControlCharacters = (input: string): string => {
   let sanitized = '';
@@ -37,8 +33,7 @@ const removeControlCharacters = (input: string): string => {
 const sanitize = (value: unknown): Sanitizable => {
   if (typeof value === 'string') {
     const trimmed = value.trim();
-    const withoutControl = removeControlCharacters(trimmed);
-    return escapeHtml(withoutControl);
+    return removeControlCharacters(trimmed);
   }
 
   if (Array.isArray(value)) {
@@ -47,7 +42,10 @@ const sanitize = (value: unknown): Sanitizable => {
 
   if (value && typeof value === 'object') {
     return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, sanitize(entry)]),
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        CREDENTIAL_FIELDS.has(key) ? entry : sanitize(entry),
+      ]),
     );
   }
 

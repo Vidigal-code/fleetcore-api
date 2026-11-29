@@ -5,6 +5,7 @@ import {
   Get,
   NotFoundException,
   Param,
+  ParseUUIDPipe,
   Patch,
   Post,
 } from '@nestjs/common';
@@ -22,7 +23,10 @@ import type { JwtPayload } from '../../../auth/domain/jwt-payload.interface';
 import { BrandsService } from '../../application/brands.service';
 import { CreateBrandDto } from '../../dto/create-brand.dto';
 import { UpdateBrandDto } from '../../dto/update-brand.dto';
-import { toBrandResponse } from './presenters/brand.presenter';
+import {
+  toBrandResponse,
+  type BrandResponse,
+} from './presenters/brand.presenter';
 import { resolveActor } from '../../../auth/utils/actor.util';
 import {
   ApiCreated,
@@ -49,7 +53,7 @@ export class BrandsController {
   @Get()
   @ApiOperation({ summary: 'Listar marcas / List brands' })
   @ApiOk('Lista de marcas.', 'List of brands.')
-  async list() {
+  async list(): Promise<BrandResponse[]> {
     const brands = await this.brandsService.list();
     return brands.map(toBrandResponse);
   }
@@ -59,7 +63,7 @@ export class BrandsController {
   @ApiParam(BRAND_ID_PARAM)
   @ApiOk('Marca encontrada.', 'Brand found.')
   @ApiResourceNotFound('Marca', 'Brand')
-  async find(@Param('id') id: string) {
+  async find(@Param('id', ParseUUIDPipe) id: string): Promise<BrandResponse> {
     const brand = await this.brandsService.findById(id);
     if (!brand) {
       throw new NotFoundException('Brand not found');
@@ -71,7 +75,10 @@ export class BrandsController {
   @Post()
   @ApiOperation({ summary: 'Cadastrar marca / Create brand' })
   @ApiCreated('Marca criada.', 'Brand created.')
-  async create(@Body() dto: CreateBrandDto, @CurrentUser() user: JwtPayload) {
+  async create(
+    @Body() dto: CreateBrandDto,
+    @CurrentUser() user: JwtPayload,
+  ): Promise<BrandResponse> {
     const brand = await this.brandsService.create(dto, resolveActor(user));
     return toBrandResponse(brand);
   }
@@ -82,7 +89,10 @@ export class BrandsController {
   @ApiParam(BRAND_ID_PARAM)
   @ApiOk('Marca atualizada.', 'Brand updated.')
   @ApiResourceNotFound('Marca', 'Brand')
-  async update(@Param('id') id: string, @Body() dto: UpdateBrandDto) {
+  async update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateBrandDto,
+  ): Promise<BrandResponse> {
     const brand = await this.brandsService.update(id, dto);
     return toBrandResponse(brand);
   }
@@ -93,7 +103,7 @@ export class BrandsController {
   @ApiParam(BRAND_ID_PARAM)
   @ApiOk('Marca removida.', 'Brand removed.')
   @ApiResourceNotFound('Marca', 'Brand')
-  remove(@Param('id') id: string) {
+  remove(@Param('id', ParseUUIDPipe) id: string): Promise<void> {
     return this.brandsService.remove(id);
   }
 }

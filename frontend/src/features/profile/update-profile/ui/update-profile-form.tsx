@@ -79,7 +79,6 @@ export const UpdateProfileForm = () => {
         autoComplete="email"
         {...form.register('email')}
         error={form.formState.errors.email?.message ?? null}
-        hint="Usado para notificações e recuperação."
       />
 
       {updateProfile.isSuccess ? (

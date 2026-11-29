@@ -7,6 +7,7 @@ export const BRAND_NAME_MIN_LENGTH = 1;
 export const BRAND_NAME_MAX_LENGTH = 120;
 export const MODEL_NAME_MIN_LENGTH = 1;
 export const MODEL_NAME_MAX_LENGTH = 120;
+export const VEHICLE_IDENTIFIER_MAX_LENGTH = 100;
 
 export const createVehicleSchema = z.object({
   licensePlate: z
@@ -14,8 +15,8 @@ export const createVehicleSchema = z.object({
     .min(1)
     .regex(LICENSE_PLATE_REGEX, 'licensePlate must follow Mercosul pattern')
     .transform((value) => value.toUpperCase()),
-  chassis: z.string().min(1),
-  renavam: z.string().min(1),
+  chassis: z.string().min(1).max(VEHICLE_IDENTIFIER_MAX_LENGTH),
+  renavam: z.string().min(1).max(VEHICLE_IDENTIFIER_MAX_LENGTH),
   year: z.coerce.number().int().min(VEHICLE_YEAR_MIN).max(VEHICLE_YEAR_MAX),
   modelId: z.uuid(),
 });
@@ -62,7 +63,9 @@ export const createModelSchema = z.object({
   brandId: z.uuid().optional(),
 });
 
-export const updateModelSchema = createModelSchema.partial();
+export const updateModelSchema = createModelSchema.partial().extend({
+  brandId: z.uuid().nullable().optional(),
+});
 
 export const modelEntitySchema = createModelSchema.extend({
   id: z.uuid(),

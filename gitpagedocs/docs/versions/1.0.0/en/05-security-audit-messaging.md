@@ -4,7 +4,7 @@ Fleet management for brands, models, vehicles, users, sessions and audit. The fr
 
 ## Data contracts
 
-Authentication, roles, rate limiting, idempotency, locks and cache have dedicated modules. Configure controls through AppConfig; Redis installation alone does not enable everything. Correlate audit/logs by correlationId/requestId when present. The frontend uses OpenAPI contracts/schemas; the backend enforces validation/authorization. Generated types are not the primary source to edit.
+JWT, permissions, sessions and the Redis RateLimitGuard protect business routes. Configure rate limiting with `RATE_LIMIT_*`. The API does not implement HTTP replay/idempotency; deduplication by `eventId` belongs to audit processing. Passwords preserve their characters and spaces; ordinary text is normalized without HTML encoding on input. React escapes text on output. Password changes revoke the current session. Canonical contracts and validation live in the backend; regenerate frontend schemas with `npm run export:schemas`.
 
 ## Workflow and failure cases
 

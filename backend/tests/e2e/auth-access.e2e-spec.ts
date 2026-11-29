@@ -102,7 +102,7 @@ describe('Authentication access (HTTP)', () => {
       .set('Authorization', `Bearer ${token}`)
       .send(input)
       .expect(201);
-    expect(register).toHaveBeenCalledWith(input, 'aivacol');
+    expect(register).toHaveBeenCalledWith(input, 'admin-id');
   });
 
   it('loads the current profile after the email in the token becomes outdated', async () => {

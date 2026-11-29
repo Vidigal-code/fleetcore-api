@@ -14,6 +14,7 @@ import type { ModelRepository } from '../domain/model.repository';
 import { CreateModelDto } from '../dto/create-model.dto';
 import { UpdateModelDto } from '../dto/update-model.dto';
 import { ModelOrmEntity } from '../infrastructure/entities/model.orm-entity';
+import { VehicleOrmEntity } from '../infrastructure/entities/vehicle.orm-entity';
 import { ModelTypeOrmRepository } from '../infrastructure/repositories/model.typeorm.repository';
 import {
   BRAND_REPOSITORY,
@@ -32,19 +33,19 @@ export class ModelsService {
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
-  list() {
+  list(): Promise<Model[]> {
     return this.repository.list();
   }
 
-  listByBrand(brandId: string) {
+  listByBrand(brandId: string): Promise<Model[]> {
     return this.repository.listByBrand(brandId);
   }
 
-  findById(id: string) {
+  findById(id: string): Promise<Model | null> {
     return this.repository.findById(id);
   }
 
-  async create(input: CreateModelDto, actor: string) {
+  async create(input: CreateModelDto, actor: string): Promise<Model> {
     if (input.brandId) {
       const brand = await this.brandRepository.findById(input.brandId);
       if (!brand) {
@@ -70,7 +71,7 @@ export class ModelsService {
     return created;
   }
 
-  async update(id: string, input: UpdateModelDto) {
+  async update(id: string, input: UpdateModelDto): Promise<Model> {
     const model = await this.repository.findById(id);
     if (!model) {
       throw new NotFoundException('Model not found');
@@ -105,13 +106,19 @@ export class ModelsService {
     return updated;
   }
 
-  async remove(id: string) {
+  async remove(id: string): Promise<void> {
     const model = await this.repository.findById(id);
     if (!model) {
       throw new NotFoundException('Model not found');
     }
 
     await this.unitOfWork.execute(async (manager) => {
+      const hasVehicles = await manager
+        .getRepository(VehicleOrmEntity)
+        .existsBy({ model: { id } });
+      if (hasVehicles) {
+        throw new ConflictException('Model is in use by vehicles');
+      }
       await this.scopedRepository(manager).remove(model);
     });
   }

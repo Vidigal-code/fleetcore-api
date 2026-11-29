@@ -20,7 +20,7 @@ export interface ModelFormProps {
   submitting?: boolean;
   errorMessage?: string | null;
   successMessage?: string | null;
-  onSubmit: (values: ModelFormValues) => Promise<void> | void;
+  onSubmit: (values: ModelFormValues) => Promise<boolean>;
   onCancel?: () => void;
 }
 
@@ -51,8 +51,8 @@ export const ModelForm = ({
   }, [initialModel, mode, form]);
 
   const handleSubmit = form.handleSubmit(async (values) => {
-    await onSubmit({ ...values, brandId: values.brandId || undefined });
-    if (mode === 'create') {
+    const saved = await onSubmit({ ...values, brandId: values.brandId || undefined });
+    if (saved && mode === 'create') {
       form.reset({ name: '', brandId: '' });
     }
   });

@@ -6,10 +6,13 @@ import { ApiModule } from './apps/api/api.module';
 import { applySecurity } from './apps/api/security/security-setup';
 import { setupSwagger } from './apps/api/swagger/swagger.factory';
 import { SanitizeInputPipe } from './apps/api/security/sanitize.pipe';
+import { AuditMiddleware } from './modules/audit/audit.middleware';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(ApiModule);
   const configService = app.get(ConfigService);
+  const auditMiddleware = app.get(AuditMiddleware);
+  app.use(auditMiddleware.use.bind(auditMiddleware));
 
   applySecurity(app);
 
@@ -44,4 +47,8 @@ async function bootstrap(): Promise<void> {
   );
 }
 
-void bootstrap();
+bootstrap().catch((error: unknown) => {
+  const logger = new Logger('Bootstrap');
+  logger.error('Application startup failed', error);
+  process.exitCode = 1;
+});

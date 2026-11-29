@@ -15,6 +15,7 @@ import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { PageSection, ResponsiveGrid, Stack, Surface } from '@/shared/ui/layout-primitives';
 import { Modal } from '@/shared/ui/modal';
 import { Pagination } from '@/shared/ui/pagination';
+import { InlineMessage } from '@/shared/ui/inline-message';
 
 import {
   useReferenceDataBoard,
@@ -30,6 +31,8 @@ interface ReferencePanelProps {
   loading: boolean;
   form: ReactNode;
   children: ReactNode;
+  loadError: string | null;
+  onRetry: () => void;
 }
 
 const ReferencePanel = ({
@@ -40,6 +43,8 @@ const ReferencePanel = ({
   loading,
   form,
   children,
+  loadError,
+  onRetry,
 }: ReferencePanelProps) => (
   <Surface tone="base" radius="xl" align="center" className="w-full space-y-6">
     <Stack gap="sm" className="items-center text-center sm:items-start sm:text-left">
@@ -49,10 +54,15 @@ const ReferencePanel = ({
       <p className="text-xs text-muted sm:text-sm">{description}</p>
     </Stack>
     {form}
-    <div className="flex w-full flex-col gap-3">{children}</div>
-    <p className="text-xs text-muted sm:text-[0.75rem]">
+    {loadError ? (
+      <div className="flex flex-col gap-3">
+        <InlineMessage variant="error" role="alert">{loadError}</InlineMessage>
+        <Button type="button" onClick={onRetry} disabled={loading}>Tentar novamente</Button>
+      </div>
+    ) : <div className="flex w-full flex-col gap-3">{children}</div>}
+    {!loadError ? <p className="text-xs text-muted sm:text-[0.75rem]">
       {loading ? 'Carregando...' : countLabel}
-    </p>
+    </p> : null}
   </Surface>
 );
 
@@ -111,6 +121,8 @@ const BrandSection = ({ state, actions }: SectionProps) => {
       description="Cadastre fabricantes e mantenha a referência auditável para toda a frota."
       countLabel={`${pagination.total} marca(s)`}
       loading={isLoadingBrands}
+      loadError={state.brandLoadError}
+      onRetry={actions.retryBrands}
       form={
         <BrandForm
           mode="create"
@@ -201,6 +213,8 @@ const ModelSection = ({ state, actions }: SectionProps) => {
       description="Relacione modelos às marcas garantindo consistência nos cadastros de veículos."
       countLabel={`${pagination.total} modelo(s)`}
       loading={isLoadingModels}
+      loadError={state.modelLoadError}
+      onRetry={actions.retryModels}
       form={
         <ModelForm
           mode="create"

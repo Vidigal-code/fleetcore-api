@@ -3,6 +3,16 @@ import { Injectable } from '@nestjs/common';
 import { RedisService } from './redis.service';
 
 const RATE_LIMIT_NAMESPACE = 'ratelimit';
+const MINIMUM_RETRY_AFTER_SECONDS = 1;
+const CONSUME_RATE_LIMIT = `
+local count = redis.call('INCR', KEYS[1])
+local ttl = redis.call('TTL', KEYS[1])
+if ttl < 0 then
+  redis.call('EXPIRE', KEYS[1], ARGV[1])
+  ttl = tonumber(ARGV[1])
+end
+return {count, ttl}
+`;
 
 export interface RateLimitResult {
   readonly allowed: boolean;
@@ -15,11 +25,6 @@ export interface RateLimitResult {
 export class RateLimitService {
   constructor(private readonly redisService: RedisService) {}
 
-  /**
-   * Fixed-window counter. Increments the key and, on the first hit of a
-   * window, sets its expiry. Returns whether the request is within the limit
-   * plus the seconds until the window resets.
-   */
   async consume(
     scope: string,
     maxRequests: number,
@@ -28,19 +33,18 @@ export class RateLimitService {
     const client = this.redisService.getClient();
     const key = `${RATE_LIMIT_NAMESPACE}:${scope}`;
 
-    const count = await client.incr(key);
-    if (count === 1) {
-      await client.expire(key, windowSeconds);
-    }
-
-    const ttl = await client.ttl(key);
-    const retryAfter = ttl > 0 ? ttl : windowSeconds;
+    const [count, ttl] = (await client.eval(
+      CONSUME_RATE_LIMIT,
+      1,
+      key,
+      windowSeconds,
+    )) as [number, number];
 
     return {
       allowed: count <= maxRequests,
       limit: maxRequests,
       remaining: Math.max(0, maxRequests - count),
-      retryAfter,
+      retryAfter: Math.max(MINIMUM_RETRY_AFTER_SECONDS, ttl),
     };
   }
 }

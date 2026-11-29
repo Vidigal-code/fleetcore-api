@@ -2,16 +2,18 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsNotEmpty,
-  IsNumber,
+  IsInt,
   IsString,
   IsUUID,
   Matches,
   Max,
+  MaxLength,
   Min,
 } from 'class-validator';
 
 import {
   LICENSE_PLATE_REGEX,
+  VEHICLE_IDENTIFIER_MAX_LENGTH,
   VEHICLE_YEAR_MAX,
   VEHICLE_YEAR_MIN,
 } from '../../../shared/validation/fleet.schema';
@@ -31,17 +33,21 @@ export class CreateVehicleDto {
   @ApiProperty({
     description: 'Número do chassi. / Chassis number.',
     example: '9BG116GW04C400001',
+    maxLength: VEHICLE_IDENTIFIER_MAX_LENGTH,
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(VEHICLE_IDENTIFIER_MAX_LENGTH)
   chassis!: string;
 
   @ApiProperty({
     description: 'Código Renavam. / Renavam code.',
     example: '12345678901',
+    maxLength: VEHICLE_IDENTIFIER_MAX_LENGTH,
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(VEHICLE_IDENTIFIER_MAX_LENGTH)
   renavam!: string;
 
   @ApiProperty({
@@ -51,7 +57,7 @@ export class CreateVehicleDto {
     maximum: VEHICLE_YEAR_MAX,
   })
   @Type(() => Number)
-  @IsNumber()
+  @IsInt()
   @Min(VEHICLE_YEAR_MIN)
   @Max(VEHICLE_YEAR_MAX)
   year!: number;

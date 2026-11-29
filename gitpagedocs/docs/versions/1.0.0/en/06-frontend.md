@@ -5,9 +5,13 @@ Fleet management for brands, models, vehicles, users, sessions and audit. The fr
 ## UI and state
 
 
-Authentication, roles, rate limiting, idempotency, locks and cache have dedicated modules. Configure controls through AppConfig; Redis installation alone does not enable everything. Correlate audit/logs by correlationId/requestId when present. The frontend uses OpenAPI contracts/schemas; the backend enforces validation/authorization. Generated types are not the primary source to edit.
+JWT, permissions, sessions and the Redis RateLimitGuard protect business routes. Configure rate limiting with `RATE_LIMIT_*`. The API does not implement HTTP replay/idempotency; deduplication by `eventId` belongs to audit processing. Passwords preserve their characters and spaces; ordinary text is normalized without HTML encoding on input. React escapes text on output. Password changes revoke the current session. Canonical contracts and validation live in the backend; regenerate frontend schemas with `npm run export:schemas`.
 
 /api/auth/register requires an admin JWT to create users; /api/auth/login validates credentials and issues a JWT with session context. /api/auth/me reads the profile; update/profile and update/password mutate it; logout invalidates sessionId. JWT signature is not the only validity check: the session is also verified. The source reference links endpoints and permission decorators.
+
+## Form behavior
+
+Failed writes preserve fields and display the server message. Failed queries show a retry action. Deleting the last vehicle on a page adjusts pagination. Removing a model brand sends `null`; relationship changes also invalidate vehicle queries in the browser. Password changes clear session cache. The recovery page explains that automatic email recovery is not implemented.
 
 ## Verified sources
 

@@ -13,7 +13,7 @@ describe('SanitizeInputPipe', () => {
     expect(sanitized).not.toHaveProperty('admin');
   });
 
-  it('escapes HTML and trims strings', () => {
+  it('trims text without encoding HTML entities into stored data', () => {
     const payload = {
       name: '  <script>alert(1)</script>  ',
       nested: {
@@ -26,8 +26,19 @@ describe('SanitizeInputPipe', () => {
       nested: { value: string };
     };
 
-    expect(sanitized.name).toBe('&lt;script&gt;alert(1)&lt;/script&gt;');
-    expect(sanitized.nested.value).toBe("O'Reilly &amp; Associates");
+    expect(sanitized.name).toBe('<script>alert(1)</script>');
+    expect(sanitized.nested.value).toBe("O'Reilly & Associates");
+    expect(pipe.transform(sanitized)).toEqual(sanitized);
+  });
+
+  it('preserves credential bytes for login, registration and password changes', () => {
+    const credentials = {
+      password: '  Secret&Value123!  ',
+      oldPassword: 'Old<Secret>123!',
+      newPassword: '  New&Secret123!  ',
+    };
+
+    expect(pipe.transform(credentials)).toEqual(credentials);
   });
 
   it('removes forbidden controls while preserving Unicode and line breaks', () => {

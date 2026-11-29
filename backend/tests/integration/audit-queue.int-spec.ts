@@ -85,7 +85,7 @@ describe('Redis audit queue integration', () => {
     expect(persist).not.toHaveBeenCalled();
     expect(await queue.getWaitingCount()).toBe(1);
     const job = await queue.getJob(entry.eventId);
-    consumer.onModuleInit();
+    consumer.onApplicationBootstrap();
     await job!.waitUntilFinished(events, TEST_TIMEOUT_MS);
     expect(persist).toHaveBeenCalledTimes(1);
   });
@@ -94,7 +94,7 @@ describe('Redis audit queue integration', () => {
     persist
       .mockRejectedValueOnce(unavailableMongo())
       .mockRejectedValueOnce(unavailableMongo());
-    consumer.onModuleInit();
+    consumer.onApplicationBootstrap();
     await audit.record(entry);
     const job = await queue.getJob(entry.eventId);
     await job!.waitUntilFinished(events, TEST_TIMEOUT_MS);
@@ -104,7 +104,7 @@ describe('Redis audit queue integration', () => {
 
   it('retains exhausted jobs in the DLQ with exactly the configured attempts', async () => {
     persist.mockRejectedValue(unavailableMongo());
-    consumer.onModuleInit();
+    consumer.onApplicationBootstrap();
     await audit.record(entry);
     const job = await queue.getJob(entry.eventId);
     await expect(
@@ -119,7 +119,7 @@ describe('Redis audit queue integration', () => {
 
   it('sends permanent failures directly to the DLQ', async () => {
     persist.mockRejectedValue(new Error('Permanent failure'));
-    consumer.onModuleInit();
+    consumer.onApplicationBootstrap();
     await audit.record(entry);
     const job = await queue.getJob(entry.eventId);
     await expect(
@@ -130,7 +130,7 @@ describe('Redis audit queue integration', () => {
   });
 
   it('rejects malformed messages without database writes or retries', async () => {
-    consumer.onModuleInit();
+    consumer.onApplicationBootstrap();
     const job = await queue.add('audit.event', { action: 'invalid' });
     await expect(
       job.waitUntilFinished(events, TEST_TIMEOUT_MS),
@@ -146,7 +146,7 @@ describe('Redis audit queue integration', () => {
     });
     error.addErrorLabel('RetryableWriteError');
     persist.mockRejectedValueOnce(error);
-    consumer.onModuleInit();
+    consumer.onApplicationBootstrap();
     await audit.record(entry);
     const job = await queue.getJob(entry.eventId);
     await job!.waitUntilFinished(events, TEST_TIMEOUT_MS);

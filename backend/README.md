@@ -19,7 +19,11 @@ npm run start:audit-worker
 
 AUDIT_MAX_ATTEMPTS limita tentativas totais; AUDIT_RETRY_DELAY_MS configura backoff exponencial. Falhas definitivas ficam em failed, a DLQ nativa. O worker conclui o job após upsert Mongo por eventId. Não há persistência síncrona Mongo ou relay de outbox na API.
 
-Rotas de negócio exigem JWT. Cadastro exige administrador. Seed aivacol com ADMIN_PASSWORD configurada. O SQL Server usa apenas a senha configurada, sem tentar senhas alternativas.
+Rotas de negócio exigem JWT e sessão ativa no Redis. Cadastro exige administrador. Seed aivacol com ADMIN_PASSWORD configurada. Senhas mantêm espaços e símbolos originais; a troca revoga a sessão atual, sem revogar outras sessões já emitidas. O SQL Server usa apenas a senha configurada, sem tentar senhas alternativas.
+
+O worker começa a consumir somente após os índices Mongo estarem prontos. O único rate limit usa Redis e variáveis `RATE_LIMIT_*`. A API não implementa deduplicação por `Idempotency-Key`; a idempotência por `eventId` pertence à auditoria.
+
+Excluir um modelo com veículos retorna 409; desvincular sua marca usa `brandId: null`. Mutações invalidam o cache por geração, evitando que consultas em andamento preencham a geração atual com resultados antigos. Novos registros HTTP usam o identificador JWT `sub` em `created_by`, sem reescrever a autoria histórica.
 
 [Arquitetura](../gitpagedocs/docs/versions/1.0.0/pt/project-guide.md) · [Operação](../gitpagedocs/docs/versions/1.0.0/pt/09-guia-execucao.md)
 
@@ -44,7 +48,11 @@ npm run start:audit-worker
 
 AUDIT_MAX_ATTEMPTS limits total attempts; AUDIT_RETRY_DELAY_MS configures exponential backoff. Permanent failures remain in failed, the native DLQ. The worker completes the job after a Mongo upsert by eventId. There is no synchronous Mongo persistence or outbox relay in the API.
 
-Business routes require JWT. Registration requires an administrator. The aivacol seed user requires ADMIN_PASSWORD to be configured. SQL Server uses only the configured password, without trying alternative passwords.
+Business routes require JWT and an active Redis session. Registration requires an administrator. The aivacol seed user requires ADMIN_PASSWORD to be configured. Passwords retain their original spaces and symbols; changing a password revokes the current session, without revoking other previously issued sessions. SQL Server uses only the configured password, without trying alternative passwords.
+
+The worker starts consuming only after Mongo indexes are ready. The single rate limiter uses Redis and `RATE_LIMIT_*` variables. The API does not implement request deduplication through `Idempotency-Key`; idempotency by `eventId` belongs to auditing.
+
+Deleting a model with vehicles returns 409; removing its brand uses `brandId: null`. Mutations invalidate the cache by generation, preventing in-flight queries from populating the current generation with stale results. New HTTP records use the JWT `sub` identifier in `created_by`, without rewriting historical authorship.
 
 [Architecture](../gitpagedocs/docs/versions/1.0.0/en/project-guide.md) · [Operations](../gitpagedocs/docs/versions/1.0.0/en/09-runbook.md)
 

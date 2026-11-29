@@ -35,6 +35,8 @@ As consultas repetem no máximo uma vez somente após falha de rede ou erro 5xx.
 
 Um 401 encerra a sessão local. Logout manual e expiração removem o cache de consultas, evitando reutilizar dados de outra sessão. Erros de validação retornados como listas são apresentados em texto.
 
+Após trocar a senha, a sessão atual é encerrada e o usuário volta ao login. Espaços e símbolos fazem parte da senha. Ao escolher um modelo sem marca, o formulário envia `brandId: null`; os seletores acompanham as alterações de marcas e modelos. Excluir um modelo associado a veículos apresenta o conflito 409 retornado pela API.
+
 ### Validar
 
 ```sh
@@ -83,6 +85,8 @@ Docker Compose passes these variables as build arguments. Next.js embeds `NEXT_P
 Queries retry at most once, only after a network failure or a 5xx error. Validation errors, authorization errors, cancellations, and 429 responses are not retried automatically. Mutations have no automatic retry, avoiding duplicate writes when the response is lost. Redis queues, their retries, and the DLQ are the backend's responsibility.
 
 A 401 ends the local session. Manual logout and expiration clear the query cache, preventing data from another session from being reused. Validation errors returned as lists are displayed as text.
+
+After a password change, the current session ends and the user returns to login. Spaces and symbols are part of the password. Selecting no brand sends `brandId: null`; selectors follow brand and model changes. Deleting a model associated with vehicles displays the 409 conflict returned by the API.
 
 ### Validate
 

@@ -16,6 +16,7 @@ import {
   useUpdateModelMutation,
 } from '@/entities/model/api/model-api';
 import type { Model } from '@/entities/model/model/types';
+import { extractErrorMessage } from '@/shared/api/http-error';
 
 interface FeedbackState {
   error: string | null;
@@ -42,19 +43,23 @@ export interface ReferenceDataBoardState {
   modelSubmitting: boolean;
   isLoadingBrands: boolean;
   isLoadingModels: boolean;
+  brandLoadError: string | null;
+  modelLoadError: string | null;
 }
 
 export interface ReferenceDataBoardActions {
   selectBrand: (brand: Brand | null) => void;
   selectModel: (model: Model | null) => void;
-  createBrand: (payload: BrandPayload) => Promise<void>;
-  updateBrand: (payload: BrandPayload) => Promise<void>;
+  createBrand: (payload: BrandPayload) => Promise<boolean>;
+  updateBrand: (payload: BrandPayload) => Promise<boolean>;
   deleteBrand: (brandId: string) => Promise<void>;
-  createModel: (payload: ModelPayload) => Promise<void>;
-  updateModel: (payload: ModelPayload) => Promise<void>;
+  createModel: (payload: ModelPayload) => Promise<boolean>;
+  updateModel: (payload: ModelPayload) => Promise<boolean>;
   deleteModel: (modelId: string) => Promise<void>;
   resetBrandFeedback: () => void;
   resetModelFeedback: () => void;
+  retryBrands: () => void;
+  retryModels: () => void;
 }
 
 const emptyFeedback: FeedbackState = { error: null, success: null };
@@ -107,9 +112,10 @@ export const useReferenceDataBoard = (): [ReferenceDataBoardState, ReferenceData
         setBrandFeedback(emptyFeedback);
         await createBrandMutation.mutateAsync(payload);
         setBrandFeedback({ error: null, success: 'Marca cadastrada com sucesso.' });
+        return true;
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erro ao cadastrar marca.';
-        setBrandFeedback({ error: message, success: null });
+        setBrandFeedback({ error: extractErrorMessage(error), success: null });
+        return false;
       }
     },
     [createBrandMutation],
@@ -117,15 +123,16 @@ export const useReferenceDataBoard = (): [ReferenceDataBoardState, ReferenceData
 
   const updateBrand = useCallback(
     async (payload: BrandPayload) => {
-      if (!editingBrand) return;
+      if (!editingBrand) return false;
       try {
         setBrandFeedback(emptyFeedback);
         await updateBrandMutation.mutateAsync({ id: editingBrand.id, input: payload });
         setBrandFeedback({ error: null, success: 'Marca atualizada com sucesso.' });
         setEditingBrand(null);
+        return true;
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erro ao atualizar marca.';
-        setBrandFeedback({ error: message, success: null });
+        setBrandFeedback({ error: extractErrorMessage(error), success: null });
+        return false;
       }
     },
     [editingBrand, updateBrandMutation],
@@ -141,8 +148,7 @@ export const useReferenceDataBoard = (): [ReferenceDataBoardState, ReferenceData
           setEditingBrand(null);
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erro ao remover marca.';
-        setBrandFeedback({ error: message, success: null });
+        setBrandFeedback({ error: extractErrorMessage(error), success: null });
       }
     },
     [deleteBrandMutation, editingBrand],
@@ -154,9 +160,10 @@ export const useReferenceDataBoard = (): [ReferenceDataBoardState, ReferenceData
         setModelFeedback(emptyFeedback);
         await createModelMutation.mutateAsync(payload);
         setModelFeedback({ error: null, success: 'Modelo cadastrado com sucesso.' });
+        return true;
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erro ao cadastrar modelo.';
-        setModelFeedback({ error: message, success: null });
+        setModelFeedback({ error: extractErrorMessage(error), success: null });
+        return false;
       }
     },
     [createModelMutation],
@@ -164,15 +171,19 @@ export const useReferenceDataBoard = (): [ReferenceDataBoardState, ReferenceData
 
   const updateModel = useCallback(
     async (payload: ModelPayload) => {
-      if (!editingModel) return;
+      if (!editingModel) return false;
       try {
         setModelFeedback(emptyFeedback);
-        await updateModelMutation.mutateAsync({ id: editingModel.id, input: payload });
+        await updateModelMutation.mutateAsync({
+          id: editingModel.id,
+          input: { ...payload, brandId: payload.brandId || null },
+        });
         setModelFeedback({ error: null, success: 'Modelo atualizado com sucesso.' });
         setEditingModel(null);
+        return true;
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erro ao atualizar modelo.';
-        setModelFeedback({ error: message, success: null });
+        setModelFeedback({ error: extractErrorMessage(error), success: null });
+        return false;
       }
     },
     [editingModel, updateModelMutation],
@@ -188,8 +199,7 @@ export const useReferenceDataBoard = (): [ReferenceDataBoardState, ReferenceData
           setEditingModel(null);
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Erro ao remover modelo.';
-        setModelFeedback({ error: message, success: null });
+        setModelFeedback({ error: extractErrorMessage(error), success: null });
       }
     },
     [deleteModelMutation, editingModel],
@@ -215,6 +225,10 @@ export const useReferenceDataBoard = (): [ReferenceDataBoardState, ReferenceData
       modelSubmitting,
       isLoadingBrands: brandsQuery.isLoading,
       isLoadingModels: modelsQuery.isLoading,
+      brandLoadError: brandsQuery.error ? extractErrorMessage(brandsQuery.error) : null,
+      modelLoadError: modelsQuery.error || brandsQuery.error
+        ? extractErrorMessage(modelsQuery.error ?? brandsQuery.error)
+        : null,
     },
     {
       selectBrand: setEditingBrand,
@@ -227,6 +241,11 @@ export const useReferenceDataBoard = (): [ReferenceDataBoardState, ReferenceData
       deleteModel,
       resetBrandFeedback,
       resetModelFeedback,
+      retryBrands: () => { void brandsQuery.refetch(); },
+      retryModels: () => {
+        void brandsQuery.refetch();
+        void modelsQuery.refetch();
+      },
     },
   ];
 };

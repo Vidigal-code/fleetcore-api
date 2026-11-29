@@ -73,7 +73,6 @@ describe('VehiclesController (e2e)', () => {
             get: jest.fn().mockResolvedValue(null),
             set: jest.fn(),
             delete: jest.fn(),
-            deleteByPattern: jest.fn(),
           },
         },
         {

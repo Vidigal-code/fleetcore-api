@@ -1,12 +1,16 @@
 import {
   ArgumentsHost,
   Catch,
+  ConflictException,
   ExceptionFilter,
   HttpException,
   HttpStatus,
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { QueryFailedError } from 'typeorm';
+
+const SQL_SERVER_CONFLICT_CODES = new Set([2601, 2627, 547]);
 
 interface ErrorBody {
   statusCode: number;
@@ -27,21 +31,43 @@ export class AllExceptionsFilter implements ExceptionFilter {
   private readonly logger = new Logger(AllExceptionsFilter.name);
 
   catch(exception: unknown, host: ArgumentsHost): void {
+    const error = this.normalizePersistenceError(exception);
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
 
-    const status = this.resolveStatus(exception);
-    const body = this.buildBody(exception, status, request.url);
+    const status = this.resolveStatus(error);
+    const body = this.buildBody(error, status, request.url);
 
-    if (!(exception instanceof HttpException)) {
+    if (!(error instanceof HttpException)) {
       this.logger.error(
         `Unhandled error on ${request.method} ${request.url}`,
-        exception instanceof Error ? exception.stack : String(exception),
+        error instanceof Error ? error.stack : 'Unexpected non-Error exception',
       );
     }
 
     response.status(status).json(body);
+  }
+
+  private normalizePersistenceError(exception: unknown): unknown {
+    if (!(exception instanceof QueryFailedError)) return exception;
+
+    const driverError = exception.driverError as Record<string, unknown>;
+    const sqlServerConflict =
+      typeof driverError.number === 'number' &&
+      SQL_SERVER_CONFLICT_CODES.has(driverError.number);
+    const sqliteConflict =
+      driverError.code === 'SQLITE_CONSTRAINT' &&
+      typeof driverError.message === 'string' &&
+      /UNIQUE constraint failed|FOREIGN KEY constraint failed/.test(
+        driverError.message,
+      );
+
+    return sqlServerConflict || sqliteConflict
+      ? new ConflictException(
+          'The operation conflicts with existing or referenced data',
+        )
+      : exception;
   }
 
   private resolveStatus(exception: unknown): number {

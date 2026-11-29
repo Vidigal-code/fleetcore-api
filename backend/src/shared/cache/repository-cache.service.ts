@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
 
@@ -32,7 +32,8 @@ export class RepositoryCacheService {
     serializer = JSON.stringify,
     deserializer = (raw) => JSON.parse(raw) as T,
   }: CacheFetchOptions<T>): Promise<T> {
-    const cacheKey = this.buildKey(namespace, key);
+    const generation = (await this.redis.get(`${namespace}:generation`)) ?? '0';
+    const cacheKey = this.buildKey(`${namespace}:${generation}`, key);
     const cached = await this.redis.get(cacheKey);
     if (cached) {
       return deserializer(cached);
@@ -43,14 +44,9 @@ export class RepositoryCacheService {
     return value;
   }
 
-  /** Invalidate every entry in a namespace (use for list/search caches). */
   async invalidate(namespace: string): Promise<void> {
-    await this.redis.deleteByPattern(`${namespace}:*`);
-  }
-
-  /** Invalidate a single entry (use when only one record changed). */
-  async invalidateKey(namespace: string, key: unknown): Promise<void> {
-    await this.redis.delete(this.buildKey(namespace, key));
+    // Earlier reads can only populate their old generation, which expires by TTL.
+    await this.redis.set(`${namespace}:generation`, randomUUID());
   }
 
   private buildKey(namespace: string, key: unknown): string {

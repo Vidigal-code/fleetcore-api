@@ -67,7 +67,6 @@ describe('VehiclesService (integration)', () => {
           useValue: {
             get: jest.fn().mockResolvedValue(null),
             set: jest.fn(),
-            deleteByPattern: jest.fn(),
           },
         },
         {
@@ -77,7 +76,6 @@ describe('VehiclesService (integration)', () => {
           useValue: {
             fetch: ({ loader }: { loader: () => Promise<unknown> }) => loader(),
             invalidate: jest.fn(),
-            invalidateKey: jest.fn(),
           },
         },
         {

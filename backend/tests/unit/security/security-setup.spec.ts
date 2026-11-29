@@ -105,7 +105,7 @@ describe('HTTP security policy', () => {
       const response = await request(app.getHttpServer() as Server)
         .get('/health')
         .set('Origin', 'https://blocked.test')
-        .expect(500);
+        .expect(403);
 
       expect(response.headers).not.toHaveProperty(
         'access-control-allow-origin',

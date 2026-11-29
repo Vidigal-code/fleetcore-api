@@ -32,6 +32,7 @@ describe('SelectField', () => {
         label="Marca"
         placeholder="Selecione"
         name="brand"
+        id="brand"
         options={options}
         onChange={handleChange}
       />,
@@ -47,7 +48,7 @@ describe('SelectField', () => {
 
   it('supports keyboard selection (ArrowDown then Enter)', () => {
     render(
-      <SelectField label="Marca" placeholder="Selecione" name="brand" options={options} />,
+      <SelectField label="Marca" placeholder="Selecione" name="brand" id="brand" options={options} />,
     );
     const trigger = screen.getByRole('combobox');
     fireEvent.keyDown(trigger, { key: 'ArrowDown' }); // opens, active = first

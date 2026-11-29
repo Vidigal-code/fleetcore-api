@@ -20,17 +20,19 @@ As configurações são carregadas do ambiente por `ConfigModule`. Este reposit�
 
 ### Controles da API
 
-As rotas de negócio exigem JWT e uma sessão ativa no Redis. `POST /api/auth/login` é público; `POST /api/auth/register` exige administrador. O logout revoga a sessão atual.
+As rotas de negócio exigem JWT e uma sessão ativa no Redis. `POST /api/auth/login` é público; `POST /api/auth/register` exige administrador. Logout e troca de senha revogam a sessão atual. A troca de senha não revoga outras sessões já abertas; elas continuam sujeitas à expiração do JWT e ao logout.
 
-A aplicação usa validação de DTOs, rejeição de propriedades não declaradas, sanitização de entrada e cabeçalhos de segurança via Helmet. Configure `SECURITY_CORS_ALLOWED_ORIGINS` para as origens autorizadas do frontend.
+A aplicação usa validação de DTOs, rejeição de propriedades não declaradas e cabeçalhos de segurança via Helmet. A normalização remove espaços externos e controles dos campos textuais, preservando senhas byte a byte. Não codifica HTML na entrada: a apresentação deve escapar o texto no contexto de saída, como o React faz ao renderizar strings. Configure `SECURITY_CORS_ALLOWED_ORIGINS` para as origens autorizadas do frontend.
 
-O guard de rate limit usa Redis por usuário ou IP e endpoint. `RATE_LIMIT_WINDOW_SECONDS` e `RATE_LIMIT_MAX_REQUESTS` definem o limite geral; `RATE_LIMIT_AUTH_WINDOW_SECONDS` e `RATE_LIMIT_AUTH_MAX_REQUESTS` definem o limite de login. Exceder o orçamento retorna HTTP 429. Consulte a [configuração](../../src/shared/config/rate-limit.config.ts) e o [guard](../../src/apps/api/security/rate-limit.guard.ts).
+O único guard de rate limit usa Redis por usuário ou IP e endpoint. `RATE_LIMIT_WINDOW_SECONDS` e `RATE_LIMIT_MAX_REQUESTS` definem o limite geral; `RATE_LIMIT_AUTH_WINDOW_SECONDS` e `RATE_LIMIT_AUTH_MAX_REQUESTS` definem o limite de login. Exceder o orçamento retorna HTTP 429. Não há deduplicação genérica de requisições por `Idempotency-Key`. Consulte a [configuração](../../src/shared/config/rate-limit.config.ts) e o [guard](../../src/apps/api/security/rate-limit.guard.ts).
 
 ### Auditoria assíncrona
 
 O fluxo é API → fila Redis/BullMQ → audit-worker → MongoDB. A API não conecta ao MongoDB. A auditoria HTTP é enfileirada após o encerramento da resposta; uma falha de publicação é registrada em log, sem reabrir a resposta nem garantir entrega desse evento.
 
-O worker valida a mensagem e faz um upsert por `eventId` antes de concluir o job. Falhas transitórias do MongoDB recebem retry com backoff exponencial; mensagens inválidas e falhas permanentes encerram as tentativas imediatamente. Os jobs que terminam em `failed` permanecem na própria fila como DLQ.
+O middleware é registrado antes do parser JSON e do CORS, cobrindo também respostas 400 por JSON malformado, 403 por origem recusada, 401 e 404. Cada resposta concluída gera um evento; conexões interrompidas antes do encerramento e falhas antes do enqueue não têm garantia de entrega.
+
+O worker aguarda os índices Mongo estarem prontos antes de consumir, valida a mensagem e faz um upsert por `eventId` antes de concluir o job. Falhas transitórias do MongoDB recebem retry com backoff exponencial; mensagens inválidas e falhas permanentes encerram as tentativas imediatamente. Os jobs que terminam em `failed` permanecem na própria fila como DLQ.
 
 - `AUDIT_QUEUE_NAME`: nome compartilhado entre produtor e worker.
 - `AUDIT_MAX_ATTEMPTS`: total máximo de tentativas, incluindo a primeira.
@@ -76,17 +78,19 @@ The configuration template is [envexample.txt](../../../envexample.txt) at the r
 
 ### API controls
 
-Business routes require JWT and an active Redis session. `POST /api/auth/login` is public; `POST /api/auth/register` requires an administrator. Logout revokes the current session.
+Business routes require JWT and an active Redis session. `POST /api/auth/login` is public; `POST /api/auth/register` requires an administrator. Logout and password changes revoke the current session. A password change does not revoke other existing sessions; they remain subject to JWT expiration and logout.
 
-The application uses DTO validation, rejection of undeclared properties, input sanitization, and security headers through Helmet. Set `SECURITY_CORS_ALLOWED_ORIGINS` to the authorized frontend origins.
+The application uses DTO validation, rejection of undeclared properties, and security headers through Helmet. Normalization removes surrounding whitespace and controls from text fields while preserving passwords byte for byte. It does not encode HTML on input: presentation must escape text for its output context, as React does when rendering strings. Set `SECURITY_CORS_ALLOWED_ORIGINS` to the authorized frontend origins.
 
-The rate limit guard uses Redis per user or IP and endpoint. `RATE_LIMIT_WINDOW_SECONDS` and `RATE_LIMIT_MAX_REQUESTS` set the general budget; `RATE_LIMIT_AUTH_WINDOW_SECONDS` and `RATE_LIMIT_AUTH_MAX_REQUESTS` set the login budget. Exceeding the budget returns HTTP 429. See the [configuration](../../src/shared/config/rate-limit.config.ts) and [guard](../../src/apps/api/security/rate-limit.guard.ts).
+The single rate limit guard uses Redis per user or IP and endpoint. `RATE_LIMIT_WINDOW_SECONDS` and `RATE_LIMIT_MAX_REQUESTS` set the general budget; `RATE_LIMIT_AUTH_WINDOW_SECONDS` and `RATE_LIMIT_AUTH_MAX_REQUESTS` set the login budget. Exceeding the budget returns HTTP 429. There is no generic request deduplication through `Idempotency-Key`. See the [configuration](../../src/shared/config/rate-limit.config.ts) and [guard](../../src/apps/api/security/rate-limit.guard.ts).
 
 ### Asynchronous auditing
 
 The flow is API → Redis/BullMQ queue → audit-worker → MongoDB. The API does not connect to MongoDB. HTTP audit events are queued after the response finishes; publishing failures are logged without reopening the response or guaranteeing delivery of that event.
 
-The worker validates the message and upserts by `eventId` before completing the job. Transient MongoDB failures receive retries with exponential backoff; invalid messages and permanent failures stop attempts immediately. Jobs ending in `failed` remain in the same queue as the DLQ.
+The middleware is registered before the JSON parser and CORS, also covering malformed JSON responses (400), rejected origins (403), 401, and 404. Each completed response produces one event; connections interrupted before completion and failures before enqueueing have no delivery guarantee.
+
+The worker waits until Mongo indexes are ready before consuming, validates the message, and upserts by `eventId` before completing the job. Transient MongoDB failures receive retries with exponential backoff; invalid messages and permanent failures stop attempts immediately. Jobs ending in `failed` remain in the same queue as the DLQ.
 
 - `AUDIT_QUEUE_NAME`: queue name shared by producer and worker.
 - `AUDIT_MAX_ATTEMPTS`: maximum total attempts, including the first.

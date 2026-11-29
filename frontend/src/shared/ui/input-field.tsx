@@ -1,6 +1,6 @@
 'use client';
 
-import { forwardRef, InputHTMLAttributes } from 'react';
+import { forwardRef, useId, type InputHTMLAttributes } from 'react';
 
 import { cn } from '@/shared/lib/utils';
 import {
@@ -20,7 +20,8 @@ export interface InputFieldProps extends InputHTMLAttributes<HTMLInputElement> {
 
 export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(
   ({ className, label, hint, error, id, ...props }, ref) => {
-    const inputId = id ?? props.name;
+    const generatedId = useId();
+    const inputId = id ?? generatedId;
     return (
       <label className={cn(FIELD_LABEL_WRAPPER_CLASSES, className)} htmlFor={inputId}>
         {label ? <span className={FIELD_LABEL_TEXT_CLASSES}>{label}</span> : null}

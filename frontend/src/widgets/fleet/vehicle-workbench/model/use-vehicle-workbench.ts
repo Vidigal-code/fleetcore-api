@@ -15,6 +15,7 @@ import {
 import type { Vehicle, VehicleFilters } from '@/entities/vehicle/model/types';
 import type { VehicleFormValues } from '@/features/vehicles/manage/model/vehicle-schema';
 import { FLEET_LIST_PAGE_SIZE } from '@/shared/config/pagination';
+import { extractErrorMessage } from '@/shared/api/http-error';
 
 const DEFAULT_LIMIT = FLEET_LIST_PAGE_SIZE;
 
@@ -44,16 +45,18 @@ export interface VehicleWorkbenchState {
   isLoading: boolean;
   isSubmitting: boolean;
   feedback: VehicleWorkbenchFeedback;
+  loadError: string | null;
 }
 
 export interface VehicleWorkbenchActions {
   setEditingVehicle: (vehicle: Vehicle | null) => void;
-  createVehicle: (payload: VehicleFormValues) => Promise<void>;
-  updateVehicle: (payload: VehicleFormValues) => Promise<void>;
+  createVehicle: (payload: VehicleFormValues) => Promise<boolean>;
+  updateVehicle: (payload: VehicleFormValues) => Promise<boolean>;
   deleteVehicle: (vehicleId: string) => Promise<void>;
   applyFilters: (patch: VehicleFilters) => void;
   changePage: (page: number) => void;
   resetFeedback: () => void;
+  retryQueries: () => void;
 }
 
 export const useVehicleWorkbench = (): [VehicleWorkbenchState, VehicleWorkbenchActions] => {
@@ -77,6 +80,7 @@ export const useVehicleWorkbench = (): [VehicleWorkbenchState, VehicleWorkbenchA
 
   const brands = brandsQuery.data ?? [];
   const models = modelsQuery.data ?? [];
+  const queryError = vehiclesQuery.error ?? brandsQuery.error ?? modelsQuery.error;
 
   const collection: VehicleCollection = useMemo(
     () => ({
@@ -87,6 +91,15 @@ export const useVehicleWorkbench = (): [VehicleWorkbenchState, VehicleWorkbenchA
     }),
     [vehiclesQuery.data, filters.page, filters.limit],
   );
+
+  useEffect(() => {
+    if (!vehiclesQuery.data || vehiclesQuery.isPlaceholderData) return;
+    const { total, limit } = vehiclesQuery.data;
+    const lastPage = Math.max(1, Math.ceil(total / limit));
+    if ((filters.page ?? 1) > lastPage) {
+      startTransition(() => setFilters((previous) => ({ ...previous, page: lastPage })));
+    }
+  }, [vehiclesQuery.data, vehiclesQuery.isPlaceholderData, filters.page]);
 
   const isLoading = vehiclesQuery.isLoading || vehiclesQuery.isFetching;
   const isSubmitting =
@@ -101,9 +114,10 @@ export const useVehicleWorkbench = (): [VehicleWorkbenchState, VehicleWorkbenchA
         await createVehicleMutation.mutateAsync(payload);
         setFeedback({ error: null, success: 'Veículo registrado com sucesso.' });
         setFilters((prev) => ({ ...prev, page: 1 }));
+        return true;
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Falha ao registrar veículo.';
-        setFeedback({ error: message, success: null });
+        setFeedback({ error: extractErrorMessage(error), success: null });
+        return false;
       }
     },
     [createVehicleMutation],
@@ -111,15 +125,16 @@ export const useVehicleWorkbench = (): [VehicleWorkbenchState, VehicleWorkbenchA
 
   const updateVehicle = useCallback(
     async (payload: VehicleFormValues) => {
-      if (!editingVehicle) return;
+      if (!editingVehicle) return false;
       try {
         setFeedback({ error: null, success: null });
         await updateVehicleMutation.mutateAsync({ id: editingVehicle.id, input: payload });
         setFeedback({ error: null, success: 'Veículo atualizado com sucesso.' });
         setEditingVehicle(null);
+        return true;
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Falha ao atualizar o veículo.';
-        setFeedback({ error: message, success: null });
+        setFeedback({ error: extractErrorMessage(error), success: null });
+        return false;
       }
     },
     [editingVehicle, updateVehicleMutation],
@@ -135,8 +150,7 @@ export const useVehicleWorkbench = (): [VehicleWorkbenchState, VehicleWorkbenchA
           setEditingVehicle(null);
         }
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'Falha ao remover o veículo.';
-        setFeedback({ error: message, success: null });
+        setFeedback({ error: extractErrorMessage(error), success: null });
       }
     },
     [deleteVehicleMutation, editingVehicle],
@@ -171,6 +185,7 @@ export const useVehicleWorkbench = (): [VehicleWorkbenchState, VehicleWorkbenchA
       isLoading,
       isSubmitting,
       feedback,
+      loadError: queryError ? extractErrorMessage(queryError) : null,
     },
     {
       setEditingVehicle,
@@ -180,6 +195,11 @@ export const useVehicleWorkbench = (): [VehicleWorkbenchState, VehicleWorkbenchA
       applyFilters,
       changePage,
       resetFeedback,
+      retryQueries: () => {
+        void vehiclesQuery.refetch();
+        void brandsQuery.refetch();
+        void modelsQuery.refetch();
+      },
     },
   ];
 };

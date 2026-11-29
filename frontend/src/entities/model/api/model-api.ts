@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { fleetClient } from '@/shared/api/fleet-client';
+import { vehicleKeys } from '@/entities/vehicle/api/vehicle-api';
 
 import type {
   CreateModelInput,
@@ -56,9 +57,11 @@ export const useUpdateModelMutation = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: updateModel,
-    onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: modelKeys.all });
-      queryClient.invalidateQueries({ queryKey: modelKeys.detail(variables.id) });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: modelKeys.all }),
+        queryClient.invalidateQueries({ queryKey: vehicleKeys.all }),
+      ]);
     },
   });
 };

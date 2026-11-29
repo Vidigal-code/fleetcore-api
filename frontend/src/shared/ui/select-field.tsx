@@ -106,7 +106,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(
     ref,
   ) => {
     const reactId = useId();
-    const selectId = id ?? props.name ?? reactId;
+    const selectId = id ?? reactId;
     const labelId = `${selectId}-label`;
     const listId = `${selectId}-listbox`;
     const triggerId = `${selectId}-trigger`;

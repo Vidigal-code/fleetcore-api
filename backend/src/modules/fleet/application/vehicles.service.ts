@@ -103,7 +103,7 @@ export class VehiclesService {
     return vehicle;
   }
 
-  async create(input: CreateVehicleDto, actor: string) {
+  async create(input: CreateVehicleDto, actor: string): Promise<Vehicle> {
     await this.ensureModelExists(input.modelId);
 
     await this.ensureUniqueness(input);
@@ -121,12 +121,12 @@ export class VehiclesService {
       this.scopedRepository(manager).save(vehicle),
     );
 
-    await this.invalidateCache(created.id);
+    await this.invalidateCache();
 
     return created;
   }
 
-  async update(id: string, input: UpdateVehicleDto) {
+  async update(id: string, input: UpdateVehicleDto): Promise<Vehicle> {
     const vehicle = await this.repository.findById(id);
     if (!vehicle) {
       throw new NotFoundException('Vehicle not found');
@@ -168,12 +168,12 @@ export class VehiclesService {
       this.scopedRepository(manager).save(vehicle),
     );
 
-    await this.invalidateCache(updated.id);
+    await this.invalidateCache();
 
     return updated;
   }
 
-  async remove(id: string) {
+  async remove(id: string): Promise<void> {
     const vehicle = await this.repository.findById(id);
     if (!vehicle) {
       throw new NotFoundException('Vehicle not found');
@@ -183,7 +183,7 @@ export class VehiclesService {
       await this.scopedRepository(manager).remove(vehicle);
     });
 
-    await this.invalidateCache(vehicle.id);
+    await this.invalidateCache();
   }
 
   private async ensureModelExists(modelId: string) {
@@ -229,16 +229,10 @@ export class VehiclesService {
     );
   }
 
-  private async invalidateCache(vehicleId: string) {
-    // Any mutation can change which vehicles a paginated/filtered search
-    // returns, so the whole search namespace is invalidated. The detail cache
-    // is keyed by id, so only the affected vehicle's entry is dropped.
+  private async invalidateCache(): Promise<void> {
     await Promise.all([
       this.repositoryCache.invalidate(VEHICLE_CACHE_NAMESPACE),
-      this.repositoryCache.invalidateKey(
-        VEHICLE_DETAIL_CACHE_NAMESPACE,
-        vehicleId,
-      ),
+      this.repositoryCache.invalidate(VEHICLE_DETAIL_CACHE_NAMESPACE),
     ]);
   }
 

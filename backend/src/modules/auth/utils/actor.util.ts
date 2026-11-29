@@ -1,6 +1,6 @@
 import type { JwtPayload } from '../domain/jwt-payload.interface';
 
 export const resolveActor = (
-  user: Pick<JwtPayload, 'nickname'> | undefined,
+  user: Pick<JwtPayload, 'sub'> | undefined,
   fallback = 'system',
-): string => user?.nickname ?? fallback;
+): string => user?.sub ?? fallback;

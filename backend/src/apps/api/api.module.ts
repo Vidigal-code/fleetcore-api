@@ -1,7 +1,6 @@
-import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
-import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
-import { ConfigModule, ConfigService } from '@nestjs/config';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { Module } from '@nestjs/common';
+import { APP_FILTER, APP_GUARD } from '@nestjs/core';
+import { ConfigModule } from '@nestjs/config';
 import { SharedModule } from '../../shared/shared.module';
 import { validateEnvironment } from '../../shared/config/env.validation';
 import appConfig from '../../shared/config/app.config';
@@ -11,9 +10,7 @@ import jwtConfig from '../../shared/config/jwt.config';
 import messagingConfig from '../../shared/config/messaging.config';
 import auditConfig from '../../shared/config/audit.config';
 import authConfig from '../../shared/config/auth.config';
-import securityConfig, {
-  SecurityConfig,
-} from '../../shared/config/security.config';
+import securityConfig from '../../shared/config/security.config';
 import swaggerConfig from '../../shared/config/swagger.config';
 import rateLimitConfig from '../../shared/config/rate-limit.config';
 import { AuthModule } from '../../modules/auth/auth.module';
@@ -24,9 +21,7 @@ import { UsersModule } from '../../modules/users/users.module';
 import { AppBootstrapService } from './app-bootstrap.service';
 import { JwtAuthGuard } from '../../modules/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../modules/auth/guards/roles.guard';
-import { AuditMiddleware } from '../../modules/audit/audit.middleware';
 import { RateLimitGuard } from './security/rate-limit.guard';
-import { IdempotencyInterceptor } from '../../shared/cache/idempotency.interceptor';
 import { AllExceptionsFilter } from './filters/all-exceptions.filter';
 
 @Module({
@@ -48,23 +43,6 @@ import { AllExceptionsFilter } from './filters/all-exceptions.filter';
       validate: validateEnvironment,
     }),
     SharedModule,
-    ThrottlerModule.forRootAsync({
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => {
-        const security = configService.get<SecurityConfig>('security');
-        const ttl = security?.rateLimit.ttl ?? 60;
-        const limit = security?.rateLimit.limit ?? 100;
-
-        return {
-          throttlers: [
-            {
-              ttl,
-              limit,
-            },
-          ],
-        };
-      },
-    }),
     AuthModule,
     FleetModule,
     AuditModule,
@@ -87,20 +65,8 @@ import { AllExceptionsFilter } from './filters/all-exceptions.filter';
     },
     {
       provide: APP_GUARD,
-      useClass: ThrottlerGuard,
-    },
-    {
-      provide: APP_GUARD,
       useClass: RateLimitGuard,
-    },
-    {
-      provide: APP_INTERCEPTOR,
-      useClass: IdempotencyInterceptor,
     },
   ],
 })
-export class ApiModule implements NestModule {
-  configure(consumer: MiddlewareConsumer): void {
-    consumer.apply(AuditMiddleware).forRoutes('{*path}');
-  }
-}
+export class ApiModule {}

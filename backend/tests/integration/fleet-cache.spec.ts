@@ -1,10 +1,12 @@
 import { ConfigService } from '@nestjs/config';
+import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
-import { DataSource } from 'typeorm';
+import { DataSource, QueryFailedError } from 'typeorm';
 
 import { AuditService } from '../../src/modules/audit/audit.service';
 import { BrandsService } from '../../src/modules/fleet/application/brands.service';
 import { ModelsService } from '../../src/modules/fleet/application/models.service';
+import { Model } from '../../src/modules/fleet/domain/model.aggregate';
 import { VehiclesService } from '../../src/modules/fleet/application/vehicles.service';
 import {
   BRAND_REPOSITORY,
@@ -80,12 +82,6 @@ describe('Fleet vehicle cache integration', () => {
             get: (key: string) => cache.get(key) ?? null,
             set: (key: string, value: string) => cache.set(key, value),
             delete: (key: string) => cache.delete(key),
-            deleteByPattern: (pattern: string) => {
-              const prefix = pattern.replace(/\*$/, '');
-              for (const key of cache.keys()) {
-                if (key.startsWith(prefix)) cache.delete(key);
-              }
-            },
           },
         },
       ],
@@ -157,5 +153,43 @@ describe('Fleet vehicle cache integration', () => {
       (await vehicles.search({ ...pagination, brandId: brand.id })).total,
     ).toBe(0);
     expect((await vehicles.search(pagination)).total).toBe(1);
+  });
+
+  it('preserves vehicles and their model when the model is still in use', async () => {
+    const model = await models.create({ name: 'Active model' }, actor);
+    const vehicle = await vehicles.create(
+      {
+        licensePlate: 'ABC1D23',
+        chassis: '9BWZZZ377VT004251',
+        renavam: '12345678901',
+        year: 2024,
+        modelId: model.id,
+      },
+      actor,
+    );
+
+    await expect(models.remove(model.id)).rejects.toBeInstanceOf(
+      ConflictException,
+    );
+    expect((await models.findById(model.id))?.id).toBe(model.id);
+    expect((await vehicles.findById(vehicle.id)).modelId).toBe(model.id);
+
+    await vehicles.remove(vehicle.id);
+    await models.remove(model.id);
+    expect(await models.findById(model.id)).toBeNull();
+  });
+
+  it('enforces model name uniqueness even when a write bypasses preflight checks', async () => {
+    await models.create({ name: 'Unique model' }, actor);
+    const repository = moduleRef.get<ModelTypeOrmRepository>(MODEL_REPOSITORY);
+
+    await expect(
+      repository.save(
+        Model.create({ name: 'Unique model', brandId: null, createdBy: actor }),
+      ),
+    ).rejects.toBeInstanceOf(QueryFailedError);
+    expect((await models.list()).map((model) => model.name)).toEqual([
+      'Unique model',
+    ]);
   });
 });

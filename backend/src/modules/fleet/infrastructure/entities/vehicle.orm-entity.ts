@@ -8,19 +8,26 @@ import {
 } from 'typeorm';
 
 import { AuditableEntity } from '../../../../shared/domain/base.entity';
+import { VEHICLE_IDENTIFIER_MAX_LENGTH } from '../../../../shared/validation/fleet.schema';
 import { ModelOrmEntity } from './model.orm-entity';
+
+const LICENSE_PLATE_STORAGE_LENGTH = 20;
 
 @Entity({ name: 'vehicles' })
 export class VehicleOrmEntity extends AuditableEntity {
-  @Column({ name: 'license_plate', unique: true })
+  @Column({
+    name: 'license_plate',
+    length: LICENSE_PLATE_STORAGE_LENGTH,
+    unique: true,
+  })
   @Index({ unique: true })
   licensePlate!: string;
 
-  @Column({ unique: true })
+  @Column({ length: VEHICLE_IDENTIFIER_MAX_LENGTH, unique: true })
   @Index({ unique: true })
   chassis!: string;
 
-  @Column({ unique: true })
+  @Column({ length: VEHICLE_IDENTIFIER_MAX_LENGTH, unique: true })
   @Index({ unique: true })
   renavam!: string;
 
@@ -28,7 +35,8 @@ export class VehicleOrmEntity extends AuditableEntity {
   year!: number;
 
   @ManyToOne(() => ModelOrmEntity, (model) => model.vehicles, {
-    onDelete: 'CASCADE',
+    nullable: false,
+    onDelete: 'NO ACTION',
   })
   @JoinColumn({ name: 'model_id' })
   model!: ModelOrmEntity;

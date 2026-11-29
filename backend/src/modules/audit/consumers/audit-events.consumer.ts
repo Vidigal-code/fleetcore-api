@@ -3,7 +3,7 @@ import {
   Injectable,
   Logger,
   OnModuleDestroy,
-  OnModuleInit,
+  OnApplicationBootstrap,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Job, UnrecoverableError, Worker } from 'bullmq';
@@ -43,7 +43,9 @@ const TRANSIENT_MONGO_ERRORS = new Set([
 ]);
 
 @Injectable()
-export class AuditEventsConsumer implements OnModuleInit, OnModuleDestroy {
+export class AuditEventsConsumer
+  implements OnApplicationBootstrap, OnModuleDestroy
+{
   private readonly logger = new Logger(AuditEventsConsumer.name);
   private worker?: Worker;
 
@@ -52,7 +54,7 @@ export class AuditEventsConsumer implements OnModuleInit, OnModuleDestroy {
     private readonly config: ConfigService,
   ) {}
 
-  onModuleInit(): void {
+  onApplicationBootstrap(): void {
     const redis = this.config.getOrThrow<RedisConfig>('redis');
     const messaging = this.config.getOrThrow<MessagingConfig>('messaging');
     this.worker = new Worker(

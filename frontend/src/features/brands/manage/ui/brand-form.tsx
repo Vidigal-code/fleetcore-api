@@ -17,7 +17,7 @@ export interface BrandFormProps {
   submitting?: boolean;
   errorMessage?: string | null;
   successMessage?: string | null;
-  onSubmit: (values: BrandFormValues) => Promise<void> | void;
+  onSubmit: (values: BrandFormValues) => Promise<boolean>;
   onCancel?: () => void;
 }
 
@@ -44,8 +44,8 @@ export const BrandForm = ({
   }, [initialBrand, mode, form]);
 
   const handleSubmit = form.handleSubmit(async (values) => {
-    await onSubmit(values);
-    if (mode === 'create') {
+    const saved = await onSubmit(values);
+    if (saved && mode === 'create') {
       form.reset({ name: '' });
     }
   });

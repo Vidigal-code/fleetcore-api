@@ -1,5 +1,4 @@
 import { loginSchema } from '@/features/auth/login/model/login-schema';
-import { recoverSchema } from '@/features/auth/recover/model/recover-schema';
 import { updateProfileSchema } from '@/features/profile/update-profile/model/update-profile-schema';
 import { vehicleSchema } from '@/features/vehicles/manage/model/vehicle-schema';
 import { requiredUuid } from '@/shared/lib/zod-helpers';
@@ -35,21 +34,6 @@ describe('Form validation', () => {
     const result = requiredModelId.safeParse(input);
 
     expect(result.error?.issues[0].message).toBe(message);
-  });
-
-  it.each([
-    ['', 'Informe o e-mail corporativo'],
-    ['invalid', 'Formato de e-mail inválido'],
-  ])('reports the correct recovery validation for %s', (email, message) => {
-    const result = recoverSchema.safeParse({ email });
-
-    expect(result.error?.issues[0].message).toBe(message);
-  });
-
-  it('accepts a valid recovery email', () => {
-    expect(recoverSchema.parse({ email: 'driver@example.com' })).toEqual({
-      email: 'driver@example.com',
-    });
   });
 
   it('leaves a blank profile email unchanged', () => {

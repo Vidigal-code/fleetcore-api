@@ -5,9 +5,13 @@ Gestão de frota com marcas, modelos, veículos, usuários, sessão e auditoria.
 ## Interface e estado
 
 
-Autenticação, roles, rate limiting, idempotência, locks e cache têm módulos próprios. Ative e configure controles conforme AppConfig, sem pressupor que instalar Redis habilita tudo. Auditoria e logs devem ser consultados por correlationId/requestId quando presentes. Frontend usa contratos OpenAPI e schemas; o backend aplica validação e autorização. Tipos gerados não devem ser editados como fonte principal.
+JWT, permissões, sessões e RateLimitGuard Redis protegem as rotas de negócio. Configure rate limiting por `RATE_LIMIT_*`. A API não implementa replay/idempotência HTTP; a deduplicação por `eventId` pertence à auditoria. Senhas preservam seus caracteres e espaços; texto comum é normalizado sem codificação HTML na entrada. React escapa texto na saída. A troca de senha revoga a sessão atual. Contratos e validações canônicos ficam no backend; regenere os schemas do frontend com `npm run export:schemas`.
 
 /api/auth/register exige JWT de administrador para criar usuário; /api/auth/login valida credenciais e emite JWT com contexto de sessão. /api/auth/me consulta perfil; update/profile e update/password modificam dados; logout invalida sessionId. O JWT não é a única fonte de validade: a sessão também é verificada. Endpoints e decorators de permissão estão na referência do código.
+
+## Comportamento dos formulários
+
+Falhas de gravação preservam os campos e mostram a mensagem do servidor. Consultas com erro exibem uma opção para tentar novamente. Excluir o último veículo de uma página ajusta a paginação. Remover a marca do modelo envia `null`; alterações de relacionamentos invalidam também consultas de veículos no navegador. A troca de senha limpa o cache da sessão. A página de recuperação informa que não existe envio automático de e-mail.
 
 ## Fontes verificadas
 

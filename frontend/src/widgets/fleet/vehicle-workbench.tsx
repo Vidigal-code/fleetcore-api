@@ -8,6 +8,8 @@ import { useConfirmation } from '@/shared/hooks/use-confirmation';
 import { ConfirmDialog } from '@/shared/ui/confirm-dialog';
 import { PageSection, Stack, Surface } from '@/shared/ui/layout-primitives';
 import { Modal } from '@/shared/ui/modal';
+import { InlineMessage } from '@/shared/ui/inline-message';
+import { Button } from '@/shared/ui/button';
 
 import { useVehicleWorkbench } from '@/widgets/fleet/vehicle-workbench/model/use-vehicle-workbench';
 
@@ -22,6 +24,7 @@ export const VehicleWorkbench = () => {
     isLoading,
     isSubmitting,
     feedback,
+    loadError,
   } = state;
 
   const deletion = useConfirmation<Vehicle>((vehicle) =>
@@ -85,7 +88,12 @@ export const VehicleWorkbench = () => {
         </Surface>
 
         <Surface tone="base" radius="xl" className="mx-auto w-full max-w-5xl space-y-6">
-          <VehicleTable
+          {loadError ? (
+            <div className="flex flex-col gap-3">
+              <InlineMessage variant="error" role="alert">{loadError}</InlineMessage>
+              <Button type="button" onClick={actions.retryQueries} disabled={isLoading}>Tentar novamente</Button>
+            </div>
+          ) : <VehicleTable
             vehicles={collection.items}
             brands={brands}
             models={models}
@@ -96,7 +104,7 @@ export const VehicleWorkbench = () => {
             onPageChange={actions.changePage}
             onEdit={actions.setEditingVehicle}
             onDelete={deletion.request}
-          />
+          />}
         </Surface>
       </PageSection>
 
