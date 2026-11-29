@@ -1,6 +1,6 @@
 # fleetcore-api: Contexto y flujos del proyecto
 
-GitPageDocs **0.0.32** · 1.0.0 · 2026-11-24
+GitPageDocs **0.0.32** · 1.0.0 · 2026-11-29
 
 ## Contexto
 
