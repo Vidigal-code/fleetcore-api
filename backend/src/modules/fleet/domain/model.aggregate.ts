@@ -19,9 +19,9 @@ export interface CreateModelProps {
 }
 
 export class Model {
-  private constructor(private props: ModelProps) {}
+  private constructor(private readonly props: ModelProps) {}
 
-  static create(props: CreateModelProps) {
+  static create(props: CreateModelProps): Model {
     const now = props.createdAt ?? new Date();
     return new Model({
       id: props.id ?? randomUUID(),
@@ -33,49 +33,49 @@ export class Model {
     });
   }
 
-  static restore(props: ModelProps) {
+  static restore(props: ModelProps): Model {
     return new Model(props);
   }
 
-  rename(name: string) {
+  rename(name: string): void {
     this.props.name = name;
     this.touch();
   }
 
-  assignBrand(brandId: string | null) {
+  assignBrand(brandId: string | null): void {
     this.props.brandId = brandId;
     this.touch();
   }
 
-  private touch() {
+  private touch(): void {
     this.props.updatedAt = new Date();
   }
 
-  get id() {
+  get id(): string {
     return this.props.id;
   }
 
-  get name() {
+  get name(): string {
     return this.props.name;
   }
 
-  get brandId() {
+  get brandId(): string | null {
     return this.props.brandId;
   }
 
-  get createdAt() {
+  get createdAt(): Date {
     return this.props.createdAt;
   }
 
-  get updatedAt() {
+  get updatedAt(): Date {
     return this.props.updatedAt;
   }
 
-  get createdBy() {
+  get createdBy(): string {
     return this.props.createdBy;
   }
 
-  toJSON() {
+  toJSON(): ModelProps {
     return {
       id: this.id,
       name: this.name,

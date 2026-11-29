@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -14,9 +14,7 @@ import authConfig from '../../shared/config/auth.config';
 import securityConfig, {
   SecurityConfig,
 } from '../../shared/config/security.config';
-import featureToggleConfig from '../../shared/config/feature-toggle.config';
 import swaggerConfig from '../../shared/config/swagger.config';
-import resilienceConfig from '../../shared/config/resilience.config';
 import rateLimitConfig from '../../shared/config/rate-limit.config';
 import { AuthModule } from '../../modules/auth/auth.module';
 import { FleetModule } from '../../modules/fleet/fleet.module';
@@ -26,7 +24,7 @@ import { UsersModule } from '../../modules/users/users.module';
 import { AppBootstrapService } from './app-bootstrap.service';
 import { JwtAuthGuard } from '../../modules/auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../../modules/auth/guards/roles.guard';
-import { AuditInterceptor } from '../../modules/audit/interceptors/audit.interceptor';
+import { AuditMiddleware } from '../../modules/audit/audit.middleware';
 import { RateLimitGuard } from './security/rate-limit.guard';
 import { IdempotencyInterceptor } from '../../shared/cache/idempotency.interceptor';
 import { AllExceptionsFilter } from './filters/all-exceptions.filter';
@@ -44,9 +42,7 @@ import { AllExceptionsFilter } from './filters/all-exceptions.filter';
         auditConfig,
         authConfig,
         securityConfig,
-        featureToggleConfig,
         swaggerConfig,
-        resilienceConfig,
         rateLimitConfig,
       ],
       validate: validateEnvironment,
@@ -101,10 +97,10 @@ import { AllExceptionsFilter } from './filters/all-exceptions.filter';
       provide: APP_INTERCEPTOR,
       useClass: IdempotencyInterceptor,
     },
-    {
-      provide: APP_INTERCEPTOR,
-      useClass: AuditInterceptor,
-    },
   ],
 })
-export class ApiModule {}
+export class ApiModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(AuditMiddleware).forRoutes('{*path}');
+  }
+}

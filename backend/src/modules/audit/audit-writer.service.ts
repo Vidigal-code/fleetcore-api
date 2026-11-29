@@ -1,8 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
-import { ResilienceService } from '../../shared/resilience/resilience.service';
 import type { AuditRecordInput } from './audit.service';
 import { AUDIT_STATUS_PROCESSED } from './audit.constants';
 import { AuditEvent, AuditEventDocument } from './schemas/audit-event.schema';
@@ -13,21 +12,31 @@ export interface AuditPersistOptions {
 }
 
 @Injectable()
-export class AuditWriterService {
+export class AuditWriterService implements OnModuleInit {
   constructor(
     @InjectModel(AuditEvent.name)
     private readonly auditModel: Model<AuditEventDocument>,
-    private readonly resilience: ResilienceService,
   ) {}
+
+  async onModuleInit(): Promise<void> {
+    await this.auditModel.init();
+  }
 
   async persist(
     entry: AuditRecordInput,
     options: AuditPersistOptions = {},
   ): Promise<void> {
     const document = this.toDocument(entry, options);
-    await this.resilience.execute(() => this.auditModel.create(document), {
-      name: 'audit:persist',
-    });
+    if (!entry.eventId) {
+      throw new Error('Audit eventId is required');
+    }
+    await this.auditModel
+      .updateOne(
+        { eventId: entry.eventId },
+        { $setOnInsert: document },
+        { upsert: true, runValidators: true, timestamps: false },
+      )
+      .exec();
   }
 
   private toDocument(entry: AuditRecordInput, options: AuditPersistOptions) {
@@ -53,6 +62,9 @@ export class AuditWriterService {
       retries: options.retries ?? 0,
       sourceQueue: options.sourceQueue,
       processedAt: new Date(),
+      created_at: new Date(),
+      updated_at: new Date(),
+      created_by: entry.actor,
     };
   }
 }

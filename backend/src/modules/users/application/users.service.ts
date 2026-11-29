@@ -69,10 +69,8 @@ export class UsersService {
       return existing;
     }
 
-    const defaultPassword = this.configService.get<string>(
-      'auth.adminPassword',
-      'aivacol123!',
-    );
+    const defaultPassword =
+      this.configService.getOrThrow<string>('auth.adminPassword');
     const salted = await bcrypt.hash(defaultPassword, 10);
 
     const adminUser = User.create({

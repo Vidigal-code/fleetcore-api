@@ -19,8 +19,6 @@ import { BrandTypeOrmRepository } from '../../src/modules/fleet/infrastructure/r
 import { AuditService } from '../../src/modules/audit/audit.service';
 import { RedisService } from '../../src/shared/cache/redis.service';
 import { RepositoryCacheService } from '../../src/shared/cache/repository-cache.service';
-import { EventBusService } from '../../src/shared/domain/events';
-import { FeatureToggleService } from '../../src/shared/features';
 
 describe('VehiclesService (integration)', () => {
   let dataSource: DataSource;
@@ -82,17 +80,9 @@ describe('VehiclesService (integration)', () => {
             invalidateKey: jest.fn(),
           },
         },
-        { provide: EventBusService, useValue: { publish: jest.fn() } },
-        {
-          provide: FeatureToggleService,
-          useValue: {
-            isEnabled: jest.fn().mockReturnValue(true),
-            runIfEnabled: jest.fn().mockResolvedValue(undefined),
-          },
-        },
         {
           provide: ConfigService,
-          useValue: { get: jest.fn().mockReturnValue(60) },
+          useValue: { getOrThrow: jest.fn().mockReturnValue(60) },
         },
       ],
     }).compile();

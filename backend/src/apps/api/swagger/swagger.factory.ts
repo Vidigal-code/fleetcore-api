@@ -58,6 +58,18 @@ const TAG_LABELS: Record<string, { name: string; description: string }[]> = {
 
 const formatPath = (path: string) => (path.startsWith('/') ? path : `/${path}`);
 
+const normalizeGlobalPrefix = (prefix?: string): string => {
+  if (!prefix) {
+    return '';
+  }
+
+  let end = prefix.length;
+  while (end > 0 && prefix[end - 1] === '/') {
+    end -= 1;
+  }
+  return end === 0 ? '' : `/${prefix.slice(0, end)}`;
+};
+
 const buildDocumentOptions = (): SwaggerDocumentOptions => ({
   operationIdFactory: (controllerKey: string, methodKey: string) =>
     `${controllerKey.replace(/Controller$/u, '')}.${methodKey}`,
@@ -157,9 +169,9 @@ const createCustomOptions = (
 const setupSwaggerDocument = (
   app: INestApplication,
   config: SwaggerDocumentConfig,
-  globalPrefix: string,
-  cspHeader?: string,
-) => {
+  options: { globalPrefix: string; cspHeader?: string },
+): void => {
+  const { globalPrefix, cspHeader } = options;
   const path = formatPath(config.path);
 
   // CSP relaxada apenas nas rotas de documentação (a API segue estrita).
@@ -182,13 +194,11 @@ const setupSwaggerDocument = (
   SwaggerModule.setup(path, app, document, customOptions);
 };
 
-export const setupSwagger = (app: INestApplication) => {
+export const setupSwagger = (app: INestApplication): void => {
   const configService = app.get(ConfigService);
   const swaggerConfig = configService.get<SwaggerConfig>('swagger');
   const appConfig = configService.get<{ globalPrefix?: string }>('app');
-  const globalPrefix = appConfig?.globalPrefix
-    ? `/${appConfig.globalPrefix}`.replace(/\/+$/u, '')
-    : '';
+  const globalPrefix = normalizeGlobalPrefix(appConfig?.globalPrefix);
 
   if (!swaggerConfig || swaggerConfig.documents.length === 0) {
     return;
@@ -200,7 +210,7 @@ export const setupSwagger = (app: INestApplication) => {
     : undefined;
 
   swaggerConfig.documents.forEach((documentConfig) =>
-    setupSwaggerDocument(app, documentConfig, globalPrefix, cspHeader),
+    setupSwaggerDocument(app, documentConfig, { globalPrefix, cspHeader }),
   );
 };
 
@@ -210,9 +220,7 @@ export const collectSwaggerDocuments = (
   const configService = app.get(ConfigService);
   const swaggerConfig = configService.get<SwaggerConfig>('swagger');
   const appConfig = configService.get<{ globalPrefix?: string }>('app');
-  const globalPrefix = appConfig?.globalPrefix
-    ? `/${appConfig.globalPrefix}`.replace(/\/+$/u, '')
-    : '';
+  const globalPrefix = normalizeGlobalPrefix(appConfig?.globalPrefix);
 
   if (!swaggerConfig || swaggerConfig.documents.length === 0) {
     return [];

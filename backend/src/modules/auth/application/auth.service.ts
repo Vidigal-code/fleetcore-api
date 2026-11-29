@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -22,10 +23,12 @@ import { AuthSessionService } from './auth-session.service';
 
 @Injectable()
 export class AuthService {
+  @Inject(ConfigService)
+  private readonly configService!: ConfigService;
+
   constructor(
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
-    private readonly configService: ConfigService,
     private readonly authSessionService: AuthSessionService,
   ) {}
 
@@ -46,14 +49,14 @@ export class AuthService {
     return this.buildAuthResponse(accessToken, this.getTokenExpiration(), user);
   }
 
-  async register(input: RegisterDto) {
+  async register(input: RegisterDto, actor: string) {
     const user = await this.usersService.createUser({
       nickname: input.nickname,
       name: input.name,
       email: input.email,
       password: input.password,
       roles: [UserRole.Admin],
-      createdBy: input.nickname,
+      createdBy: actor,
     });
 
     return this.mapUser(user);

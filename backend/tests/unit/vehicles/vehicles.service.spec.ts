@@ -3,8 +3,8 @@
 /* eslint-disable @typescript-eslint/unbound-method */
 
 import { ConfigService } from '@nestjs/config';
+import { Test } from '@nestjs/testing';
 
-import { AuditService } from '../../../src/modules/audit/audit.service';
 import { VehiclesService } from '../../../src/modules/fleet/application/vehicles.service';
 import { Model } from '../../../src/modules/fleet/domain/model.aggregate';
 import type { ModelRepository } from '../../../src/modules/fleet/domain/model.repository';
@@ -17,12 +17,11 @@ import { CreateVehicleDto } from '../../../src/modules/fleet/dto/create-vehicle.
 import { RepositoryCacheService } from '../../../src/shared/cache/repository-cache.service';
 import { UnitOfWork } from '../../../src/shared/unit-of-work/unit-of-work';
 import { VehicleTypeOrmRepository } from '../../../src/modules/fleet/infrastructure/repositories/vehicle.typeorm.repository';
-import { EventBusService } from '../../../src/shared/domain/events';
-import { FeatureToggleService } from '../../../src/shared/features';
 import { NotFoundException } from '@nestjs/common';
 
 import {
-  VEHICLE_EVENT_CREATED,
+  MODEL_REPOSITORY,
+  VEHICLE_REPOSITORY,
   VEHICLE_CACHE_NAMESPACE,
   VEHICLE_DETAIL_CACHE_NAMESPACE,
 } from '../../../src/modules/fleet/fleet.constants';
@@ -32,13 +31,10 @@ describe('VehiclesService', () => {
   let vehicleRepository: jest.Mocked<VehicleRepository>;
   let modelRepository: jest.Mocked<ModelRepository>;
   let unitOfWork: jest.Mocked<UnitOfWork>;
-  let auditService: jest.Mocked<AuditService>;
   let repositoryCache: jest.Mocked<RepositoryCacheService>;
   let configService: jest.Mocked<ConfigService>;
-  let eventBus: jest.Mocked<EventBusService>;
-  let featureToggleService: jest.Mocked<FeatureToggleService>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vehicleRepository = {
       findById: jest.fn(),
       findByLicensePlate: jest.fn(),
@@ -64,10 +60,6 @@ describe('VehiclesService', () => {
       execute: jest.fn(),
     } as unknown as jest.Mocked<UnitOfWork>;
 
-    auditService = {
-      record: jest.fn(),
-    } as unknown as jest.Mocked<AuditService>;
-
     repositoryCache = {
       fetch: jest.fn(),
       invalidate: jest.fn(),
@@ -75,35 +67,27 @@ describe('VehiclesService', () => {
     } as unknown as jest.Mocked<RepositoryCacheService>;
 
     configService = {
-      get: jest.fn().mockReturnValue(120),
+      getOrThrow: jest.fn().mockReturnValue(120),
     } as unknown as jest.Mocked<ConfigService>;
 
-    eventBus = {
-      publish: jest.fn(),
-    } as unknown as jest.Mocked<EventBusService>;
-
-    featureToggleService = {
-      isEnabled: jest.fn().mockReturnValue(true),
-      runIfEnabled: jest.fn((_, task: () => unknown) => task()),
-    } as unknown as jest.Mocked<FeatureToggleService>;
-
-    service = new VehiclesService(
-      vehicleRepository,
-      modelRepository,
-      unitOfWork,
-      auditService,
-      repositoryCache,
-      eventBus,
-      featureToggleService,
-      configService,
-    );
+    const moduleRef = await Test.createTestingModule({
+      providers: [
+        VehiclesService,
+        { provide: VEHICLE_REPOSITORY, useValue: vehicleRepository },
+        { provide: MODEL_REPOSITORY, useValue: modelRepository },
+        { provide: UnitOfWork, useValue: unitOfWork },
+        { provide: RepositoryCacheService, useValue: repositoryCache },
+        { provide: ConfigService, useValue: configService },
+      ],
+    }).compile();
+    service = moduleRef.get(VehiclesService);
   });
 
   afterEach(() => {
     jest.restoreAllMocks();
   });
 
-  it('creates a vehicle, invalidates cache, and publishes events', async () => {
+  it('creates a vehicle and invalidates cache', async () => {
     const input: CreateVehicleDto = {
       licensePlate: 'ABC1D23',
       chassis: 'CHASSIS123',
@@ -158,19 +142,10 @@ describe('VehiclesService', () => {
       VEHICLE_DETAIL_CACHE_NAMESPACE,
       result.id,
     );
-    expect(auditService.record).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: VEHICLE_EVENT_CREATED,
-        entityId: result.id,
-      }),
-    );
-    expect(eventBus.publish).toHaveBeenCalledWith(
-      expect.objectContaining({ name: VEHICLE_EVENT_CREATED }),
-    );
     expect(result.licensePlate).toBe('ABC1D23');
   });
 
-  it('delegates search to repository cache when enabled', async () => {
+  it('delegates search to repository cache', async () => {
     const vehicle = Vehicle.create({
       licensePlate: 'ABC1D23',
       chassis: 'CHASSIS',
@@ -237,24 +212,5 @@ describe('VehiclesService', () => {
     await expect(service.findById('missing-id')).rejects.toBeInstanceOf(
       NotFoundException,
     );
-  });
-
-  it('skips cache for findById when the toggle is disabled', async () => {
-    const vehicle = Vehicle.create({
-      licensePlate: 'NOC4C44',
-      chassis: 'CHASSIS-NO-CACHE',
-      renavam: 'RENAVAM-NO-CACHE',
-      year: 2020,
-      modelId: 'model-4',
-      createdBy: 'tester',
-    });
-
-    featureToggleService.isEnabled.mockReturnValue(false);
-    vehicleRepository.findById.mockResolvedValue(vehicle);
-
-    const result = await service.findById(vehicle.id);
-
-    expect(repositoryCache.fetch).not.toHaveBeenCalled();
-    expect(result.licensePlate).toBe('NOC4C44');
   });
 });

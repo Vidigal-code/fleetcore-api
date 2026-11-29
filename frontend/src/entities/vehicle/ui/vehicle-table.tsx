@@ -168,11 +168,13 @@ export const VehicleTable = ({
         <div className="mx-auto w-full max-w-xl rounded-3xl border border-border/50 bg-surface/60 px-6 py-10 text-center text-sm text-muted backdrop-blur-xl">
           Carregando...
         </div>
-      ) : tableData.length === 0 ? (
+      ) : null}
+      {!loading && tableData.length === 0 ? (
         <div className="mx-auto w-full max-w-xl rounded-3xl border border-border/50 bg-surface/60 px-6 py-10 text-center text-sm text-muted backdrop-blur-xl">
           Nenhum veículo encontrado com estes filtros.
         </div>
-      ) : (
+      ) : null}
+      {!loading && tableData.length > 0 ? (
         <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
           {tableData.map((row) => (
             <VehicleCard
@@ -183,7 +185,7 @@ export const VehicleTable = ({
             />
           ))}
         </div>
-      )}
+      ) : null}
 
       <Pagination
         className="mx-auto max-w-md"

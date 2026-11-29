@@ -1,77 +1,44 @@
-import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
-import { RabbitMQModule } from '@golevelup/nestjs-rabbitmq';
-import type { RabbitMQConfig } from '@golevelup/nestjs-rabbitmq';
-
+import { Logger, Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { Queue } from 'bullmq';
 import { MessagingService } from './messaging.service';
-import { VehicleEventsConsumer } from './consumers/vehicle-events.consumer';
-import { AppConfigService } from '../../shared/config/app-config.service';
-import { SharedModule } from '../../shared/shared.module';
+import { AUDIT_QUEUE } from '../audit/audit.constants';
+import type {
+  MessagingConfig,
+  RedisConfig,
+} from '../../shared/config/app-config.types';
 
 @Module({
-  imports: [
-    ConfigModule,
-    SharedModule,
-    RabbitMQModule.forRootAsync({
-      inject: [AppConfigService],
-      useFactory: (configService: AppConfigService): RabbitMQConfig => {
-        const {
-          uri,
-          exchange,
-          connection,
-          workerConcurrency,
-          auditQueue,
-          retryQueue,
-          deadLetterQueue,
-          retryDelayMs,
-        } = configService.messaging;
-
-        return {
-          uri,
-          prefetchCount: workerConcurrency,
-          exchanges: [
-            {
-              name: exchange,
-              type: 'topic',
-            },
-          ],
-          // Retry/dead-letter topology for failed audit deliveries. A message
-          // that cannot be persisted is dead-lettered to the retry queue, held
-          // for `retryDelayMs`, then routed back to the audit queue for another
-          // attempt. After the consumer exhausts its attempts it parks the
-          // message in the dead-letter queue for manual inspection.
-          queues: [
-            {
-              name: deadLetterQueue,
-              createQueueIfNotExists: true,
-              options: { durable: true },
-            },
-            {
-              name: retryQueue,
-              createQueueIfNotExists: true,
-              options: {
-                durable: true,
-                arguments: {
-                  'x-message-ttl': retryDelayMs,
-                  'x-dead-letter-exchange': '',
-                  'x-dead-letter-routing-key': auditQueue,
-                },
-              },
-            },
-          ],
-          connectionInitOptions: {
-            wait: true,
-            timeout: connection.timeoutMs,
+  imports: [ConfigModule],
+  providers: [
+    {
+      provide: AUDIT_QUEUE,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService): Queue => {
+        const redis = config.getOrThrow<RedisConfig>('redis');
+        const messaging = config.getOrThrow<MessagingConfig>('messaging');
+        const queue = new Queue(messaging.auditQueue, {
+          connection: {
+            host: redis.host,
+            port: redis.port,
+            maxRetriesPerRequest: 1,
+            enableOfflineQueue: false,
           },
-          connectionManagerOptions: {
-            reconnectTimeInSeconds: connection.reconnectSeconds,
-            heartbeatIntervalInSeconds: connection.heartbeatSeconds,
+          defaultJobOptions: {
+            attempts: messaging.maxAttempts,
+            backoff: { type: 'exponential', delay: messaging.retryDelayMs },
+            removeOnComplete: { count: messaging.completedRetention },
+            removeOnFail: false,
           },
-        } satisfies RabbitMQConfig;
+        });
+        queue.on('error', () =>
+          new Logger('AuditQueue').error('Redis queue connection failed'),
+        );
+        return queue;
       },
-    }),
+    },
+    MessagingService,
   ],
-  providers: [MessagingService, VehicleEventsConsumer],
   exports: [MessagingService],
 })
 export class MessagingModule {}

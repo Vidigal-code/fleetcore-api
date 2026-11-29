@@ -94,12 +94,8 @@ export class ModelsController {
   @ApiParam(MODEL_ID_PARAM)
   @ApiOk('Modelo atualizado.', 'Model updated.')
   @ApiResourceNotFound('Modelo', 'Model')
-  async update(
-    @Param('id') id: string,
-    @Body() dto: UpdateModelDto,
-    @CurrentUser() user: JwtPayload,
-  ) {
-    const model = await this.modelsService.update(id, dto, resolveActor(user));
+  async update(@Param('id') id: string, @Body() dto: UpdateModelDto) {
+    const model = await this.modelsService.update(id, dto);
     return toModelResponse(model);
   }
 
@@ -109,7 +105,7 @@ export class ModelsController {
   @ApiParam(MODEL_ID_PARAM)
   @ApiOk('Modelo removido.', 'Model removed.')
   @ApiResourceNotFound('Modelo', 'Model')
-  remove(@Param('id') id: string, @CurrentUser() user: JwtPayload) {
-    return this.modelsService.remove(id, resolveActor(user));
+  remove(@Param('id') id: string) {
+    return this.modelsService.remove(id);
   }
 }

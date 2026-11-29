@@ -1,0 +1,51 @@
+name: Quality
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    strategy:
+      matrix:
+        project: [backend, frontend]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ${{ matrix.project }}/package-lock.json
+      - run: npm ci
+      - run: npm test -- --runInBand --coverage
+      - run: npm run build
+      - run: npx tsc --noEmit
+      - run: npx eslint "{src,tests}/**/*.ts"
+        if: matrix.project == 'backend'
+      - run: npm run lint
+        if: matrix.project == 'frontend'
+      - run: npm run test:e2e -- --runInBand
+        if: matrix.project == 'backend'
+      - run: npm run test:queue
+        if: matrix.project == 'backend'
+      - run: npx playwright install --with-deps chromium
+        if: matrix.project == 'frontend'
+      - run: npm run test:e2e
+        if: matrix.project == 'frontend'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage-${{ matrix.project }}
+          path: ${{ matrix.project }}/coverage/lcov.info

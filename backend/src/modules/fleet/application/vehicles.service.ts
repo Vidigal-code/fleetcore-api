@@ -7,16 +7,11 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EntityManager } from 'typeorm';
 
-import { AuditService } from '../../audit/audit.service';
 import { RepositoryCacheService } from '../../../shared/cache/repository-cache.service';
 import { UnitOfWork } from '../../../shared/unit-of-work/unit-of-work';
 import {
   MODEL_REPOSITORY,
   VEHICLE_REPOSITORY,
-  VEHICLE_EVENT_CREATED,
-  VEHICLE_EVENT_UPDATED,
-  VEHICLE_EVENT_REMOVED,
-  AUDIT_ENTITY_VEHICLE,
   VEHICLE_CACHE_NAMESPACE,
   VEHICLE_DETAIL_CACHE_NAMESPACE,
 } from '../fleet.constants';
@@ -32,13 +27,6 @@ import { QueryVehiclesDto } from '../dto/query-vehicles.dto';
 import { UpdateVehicleDto } from '../dto/update-vehicle.dto';
 import { VehicleOrmEntity } from '../infrastructure/entities/vehicle.orm-entity';
 import { VehicleTypeOrmRepository } from '../infrastructure/repositories/vehicle.typeorm.repository';
-import { EventBusService } from '../../../shared/domain/events';
-import {
-  VehicleCreatedEvent,
-  VehicleDeletedEvent,
-  VehicleUpdatedEvent,
-} from '../domain/events';
-import { FeatureToggleService } from '../../../shared/features';
 
 interface SerializedVehicle {
   id: string;
@@ -61,19 +49,20 @@ interface SerializedVehicleSearchResult extends Omit<
 
 @Injectable()
 export class VehiclesService {
-  private readonly cacheTtl: number;
+  @Inject(RepositoryCacheService)
+  private readonly repositoryCache!: RepositoryCacheService;
+
+  @Inject(ConfigService)
+  private readonly configService!: ConfigService;
 
   constructor(
     @Inject(VEHICLE_REPOSITORY) private readonly repository: VehicleRepository,
     @Inject(MODEL_REPOSITORY) private readonly modelRepository: ModelRepository,
     private readonly unitOfWork: UnitOfWork,
-    private readonly auditService: AuditService,
-    private readonly repositoryCache: RepositoryCacheService,
-    private readonly eventBus: EventBusService,
-    private readonly featureToggleService: FeatureToggleService,
-    configService: ConfigService,
-  ) {
-    this.cacheTtl = configService.get<number>('redis.ttlSeconds', 60);
+  ) {}
+
+  private get cacheTtl(): number {
+    return this.configService.getOrThrow<number>('redis.ttlSeconds');
   }
 
   async search(query: QueryVehiclesDto): Promise<VehicleSearchResult> {
@@ -85,26 +74,17 @@ export class VehiclesService {
       limit: query.limit ?? 20,
     };
 
-    if (this.featureToggleService.isEnabled('repositoryCache', true)) {
-      return this.repositoryCache.fetch({
-        namespace: VEHICLE_CACHE_NAMESPACE,
-        key: filters,
-        ttlSeconds: this.cacheTtl,
-        loader: () => this.repository.search(filters),
-        serializer: (value) =>
-          JSON.stringify(this.serializeSearchResult(value)),
-        deserializer: (raw) => this.deserializeSearchResult(raw),
-      });
-    }
-
-    return this.repository.search(filters);
+    return this.repositoryCache.fetch({
+      namespace: VEHICLE_CACHE_NAMESPACE,
+      key: filters,
+      ttlSeconds: this.cacheTtl,
+      loader: () => this.repository.search(filters),
+      serializer: (value) => JSON.stringify(this.serializeSearchResult(value)),
+      deserializer: (raw) => this.deserializeSearchResult(raw),
+    });
   }
 
   async findById(id: string): Promise<Vehicle> {
-    if (!this.featureToggleService.isEnabled('repositoryCache', true)) {
-      return this.loadVehicleOrThrow(id);
-    }
-
     return this.repositoryCache.fetch({
       namespace: VEHICLE_DETAIL_CACHE_NAMESPACE,
       key: id,
@@ -142,31 +122,11 @@ export class VehiclesService {
     );
 
     await this.invalidateCache(created.id);
-    await this.auditService.record({
-      action: VEHICLE_EVENT_CREATED,
-      entity: AUDIT_ENTITY_VEHICLE,
-      entityId: created.id,
-      actor,
-      payload: {
-        licensePlate: created.licensePlate,
-        modelId: created.modelId,
-      },
-    });
-
-    await this.featureToggleService.runIfEnabled('domainEvents', () =>
-      this.eventBus.publish(
-        new VehicleCreatedEvent({
-          vehicleId: created.id,
-          actor,
-          snapshot: created,
-        }),
-      ),
-    );
 
     return created;
   }
 
-  async update(id: string, input: UpdateVehicleDto, actor: string) {
+  async update(id: string, input: UpdateVehicleDto) {
     const vehicle = await this.repository.findById(id);
     if (!vehicle) {
       throw new NotFoundException('Vehicle not found');
@@ -184,25 +144,19 @@ export class VehiclesService {
       const existing = await this.repository.findByLicensePlate(
         input.licensePlate.toUpperCase(),
       );
-      if (existing && existing.id !== id) {
-        throw new ConflictException('License plate already in use');
-      }
+      this.ensureNotDuplicate(existing, id, 'License plate already in use');
       vehicle.update({ licensePlate: input.licensePlate.toUpperCase() });
     }
 
     if (input.chassis && input.chassis !== vehicle.chassis) {
       const existing = await this.repository.findByChassis(input.chassis);
-      if (existing && existing.id !== id) {
-        throw new ConflictException('Chassis already in use');
-      }
+      this.ensureNotDuplicate(existing, id, 'Chassis already in use');
       vehicle.update({ chassis: input.chassis });
     }
 
     if (input.renavam && input.renavam !== vehicle.renavam) {
       const existing = await this.repository.findByRenavam(input.renavam);
-      if (existing && existing.id !== id) {
-        throw new ConflictException('Renavam already in use');
-      }
+      this.ensureNotDuplicate(existing, id, 'Renavam already in use');
       vehicle.update({ renavam: input.renavam });
     }
 
@@ -215,31 +169,11 @@ export class VehiclesService {
     );
 
     await this.invalidateCache(updated.id);
-    await this.auditService.record({
-      action: VEHICLE_EVENT_UPDATED,
-      entity: AUDIT_ENTITY_VEHICLE,
-      entityId: updated.id,
-      actor,
-      payload: {
-        licensePlate: updated.licensePlate,
-        modelId: updated.modelId,
-      },
-    });
-
-    await this.featureToggleService.runIfEnabled('domainEvents', () =>
-      this.eventBus.publish(
-        new VehicleUpdatedEvent({
-          vehicleId: updated.id,
-          actor,
-          snapshot: updated,
-        }),
-      ),
-    );
 
     return updated;
   }
 
-  async remove(id: string, actor: string) {
+  async remove(id: string) {
     const vehicle = await this.repository.findById(id);
     if (!vehicle) {
       throw new NotFoundException('Vehicle not found');
@@ -250,31 +184,22 @@ export class VehiclesService {
     });
 
     await this.invalidateCache(vehicle.id);
-    await this.auditService.record({
-      action: VEHICLE_EVENT_REMOVED,
-      entity: AUDIT_ENTITY_VEHICLE,
-      entityId: vehicle.id,
-      actor,
-      payload: {
-        licensePlate: vehicle.licensePlate,
-      },
-    });
-
-    await this.featureToggleService.runIfEnabled('domainEvents', () =>
-      this.eventBus.publish(
-        new VehicleDeletedEvent({
-          vehicleId: vehicle.id,
-          actor,
-          snapshot: vehicle,
-        }),
-      ),
-    );
   }
 
   private async ensureModelExists(modelId: string) {
     const model = await this.modelRepository.findById(modelId);
     if (!model) {
       throw new NotFoundException('Model not found');
+    }
+  }
+
+  private ensureNotDuplicate(
+    existing: Vehicle | null,
+    vehicleId: string,
+    message: string,
+  ): void {
+    if (existing && existing.id !== vehicleId) {
+      throw new ConflictException(message);
     }
   }
 
@@ -305,10 +230,6 @@ export class VehiclesService {
   }
 
   private async invalidateCache(vehicleId: string) {
-    if (!this.featureToggleService.isEnabled('repositoryCache', true)) {
-      return;
-    }
-
     // Any mutation can change which vehicles a paginated/filtered search
     // returns, so the whole search namespace is invalidated. The detail cache
     // is keyed by id, so only the affected vehicle's entry is dropped.

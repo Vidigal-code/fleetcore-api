@@ -1,10 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 
 import { MessagingService } from '../messaging/messaging.service';
-import { FeatureToggleService } from '../../shared/features';
-import { AuditWriterService } from './audit-writer.service';
-import { AuditOutboxService } from './audit-outbox.service';
-import { AUDIT_ROUTING_KEY, AUDIT_SOURCE_INLINE } from './audit.constants';
+import { AUDIT_ROUTING_KEY } from './audit.constants';
 
 export interface AuditRecordInput {
   action: string;
@@ -28,73 +26,13 @@ export interface AuditRecordInput {
 
 @Injectable()
 export class AuditService {
-  private readonly logger = new Logger(AuditService.name);
-
-  constructor(
-    private readonly messaging: MessagingService,
-    private readonly featureToggles: FeatureToggleService,
-    private readonly writer: AuditWriterService,
-    private readonly outbox: AuditOutboxService,
-  ) {}
+  constructor(private readonly messaging: MessagingService) {}
 
   async record(entry: AuditRecordInput): Promise<void> {
-    const event = this.buildAuditEvent(entry);
-
-    if (!this.featureToggles.isEnabled('auditAsyncWorker', true)) {
-      await this.persistInline(event);
-      return;
-    }
-
-    await this.publishOrFallback(event);
-  }
-
-  private buildAuditEvent(entry: AuditRecordInput): AuditRecordInput {
-    return {
+    await this.messaging.publish(AUDIT_ROUTING_KEY, {
       ...entry,
-      payload: entry.payload ?? undefined,
-      metadata: entry.metadata ?? undefined,
-      occurredAt: entry.occurredAt ?? new Date(),
-    };
-  }
-
-  private async publishOrFallback(event: AuditRecordInput): Promise<void> {
-    try {
-      await this.messaging.publish(AUDIT_ROUTING_KEY, this.toMessage(event));
-    } catch (error) {
-      this.logger.error(
-        'Failed to enqueue audit entry, storing in outbox for later relay',
-        error as Error,
-      );
-      await this.storeInOutbox(event);
-    }
-  }
-
-  /**
-   * Persist the event in the transactional outbox so the relay can republish
-   * it once RabbitMQ recovers. As a last resort (e.g. Mongo also unreachable),
-   * fall back to a direct synchronous write so the event is never silently
-   * dropped.
-   */
-  private async storeInOutbox(event: AuditRecordInput): Promise<void> {
-    try {
-      await this.outbox.enqueue(AUDIT_ROUTING_KEY, this.toMessage(event));
-    } catch (error) {
-      this.logger.error(
-        'Failed to store audit entry in outbox, persisting synchronously',
-        error as Error,
-      );
-      await this.persistInline(event);
-    }
-  }
-
-  private async persistInline(event: AuditRecordInput): Promise<void> {
-    await this.writer.persist(event, { sourceQueue: AUDIT_SOURCE_INLINE });
-  }
-
-  private toMessage(event: AuditRecordInput): Record<string, unknown> {
-    return {
-      ...event,
-      occurredAt: (event.occurredAt ?? new Date()).toISOString(),
-    };
+      eventId: entry.eventId ?? randomUUID(),
+      occurredAt: (entry.occurredAt ?? new Date()).toISOString(),
+    });
   }
 }

@@ -168,6 +168,13 @@ export const Surface = forwardRef<HTMLDivElement, SurfaceProps>(function Surface
 });
 
 type StackGap = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+type StackDistribution = 'start' | 'center' | 'between';
+
+const stackDistributionMap: Record<StackDistribution, string> = {
+  start: 'items-start text-left',
+  center: 'items-center text-center',
+  between: 'justify-between',
+};
 
 const stackGapMap: Record<StackGap, string> = {
   xs: 'gap-2',
@@ -179,7 +186,7 @@ const stackGapMap: Record<StackGap, string> = {
 
 export interface StackProps extends HTMLAttributes<HTMLDivElement> {
   gap?: StackGap;
-  distribute?: 'start' | 'center' | 'between';
+  distribute?: StackDistribution;
 }
 
 export const Stack = ({
@@ -192,11 +199,7 @@ export const Stack = ({
     className={cn(
       'flex flex-col',
       stackGapMap[gap],
-      distribute === 'center'
-        ? 'items-center text-center'
-        : distribute === 'between'
-          ? 'justify-between'
-          : 'items-start text-left',
+      stackDistributionMap[distribute],
       className,
     )}
     {...props}

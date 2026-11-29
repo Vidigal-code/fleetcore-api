@@ -36,61 +36,13 @@ export interface JwtConfig {
   readonly expiresIn: string;
 }
 
-export interface MessagingConnectionConfig {
-  readonly timeoutMs: number;
-  readonly reconnectSeconds: number;
-  readonly heartbeatSeconds: number;
-}
-
 export interface MessagingConfig {
-  readonly uri: string;
-  readonly exchange: string;
-  readonly queue: string;
   readonly auditQueue: string;
-  readonly retryQueue: string;
-  readonly deadLetterQueue: string;
+  readonly maxAttempts: number;
   readonly retryDelayMs: number;
   readonly workerConcurrency: number;
-  readonly connection: MessagingConnectionConfig;
+  readonly completedRetention: number;
 }
-
 export interface AuditConfig {
   readonly mongoUri: string;
-}
-
-export interface FeatureToggleMap {
-  readonly auditAsyncWorker: boolean;
-  readonly domainEvents: boolean;
-  readonly repositoryCache: boolean;
-  readonly swaggerDocs: boolean;
-}
-
-export interface FeatureToggleConfig {
-  readonly flags: FeatureToggleMap;
-}
-
-export type FeatureFlagKey = keyof FeatureToggleMap;
-
-export interface RetryPolicyConfig {
-  readonly attempts: number;
-  readonly initialDelayMs: number;
-  readonly maxDelayMs: number;
-  readonly jitter: boolean;
-}
-
-export interface CircuitBreakerConfig {
-  readonly failureThreshold: number;
-  readonly successThreshold: number;
-  readonly openDurationMs: number;
-  readonly halfOpenSampleCount: number;
-}
-
-export interface ResiliencePolicyConfig {
-  readonly retry: RetryPolicyConfig;
-  readonly circuitBreaker: CircuitBreakerConfig;
-}
-
-export interface ResilienceConfig {
-  readonly messaging: ResiliencePolicyConfig;
-  readonly http: ResiliencePolicyConfig;
 }

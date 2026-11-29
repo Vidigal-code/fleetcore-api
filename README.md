@@ -1,151 +1,155 @@
-
-# Fleetcore Fleet Management Platform
-
-Plataforma full-stack construída para o desafio técnico da Aivacol: um backend NestJS 11 (DDD + SQL Server + Redis + RabbitMQ + MongoDB) e um frontend Next.js 16 (Feature-Sliced Design + Redux Toolkit + React Query). O repositório inclui um site GitPageDocs trilíngue (PT/EN/ES), scripts de automação e stack Docker completa.
+# fleetcore-api
 
 ## 🇧🇷 Descrição em Português
+
 <details>
 <summary><strong>Ver detalhes</strong></summary>
 
-### Visão geral
-- API NestJS 11 com autenticação JWT/RBAC, sessões em Redis (TTL deslizante + lock/unlock), cache Redis por repositório, auditoria em MongoDB e mensageria RabbitMQ.
-- Proteção do banco via Redis: cache, rate limit dedicado (por usuário/IP/endpoint), idempotência (`Idempotency-Key`) e lock distribuído; resiliência com retry, fallback e rollback.
-- Auditoria de todo o app via RabbitMQ → worker dedicado → MongoDB (`audit_events` com `eventId`, `userId`, `sessionId`, `method`, `route`, `statusCode`, `success`, `status`, `processedAt`).
-- Web app Next.js 16 (App Router) em Feature-Sliced Design, com Redux Toolkit (estado de autenticação) e React Query (dados da frota).
-- Swagger bilíngue com tema escuro, exemplos prontos e "Try it out" pré-preenchido (`/docs`, `/docs-pt`).
-- Docker Compose sobe toda a infraestrutura (SQL Server, Redis, RabbitMQ, MongoDB, API, Web e worker de auditoria).
-- Documentação trilíngue em `gitpagedocs/` (PT/EN/ES), publicada no GitHub Pages.
+Gestão de frota do desafio Aivacol: NestJS 11, TypeORM/SQL Server, JWT, cache Redis e frontend Next.js 16/React 19. Requer Node.js 22+ e npm. Auditoria assíncrona com Redis/BullMQ e worker independente para MongoDB.
 
-### Estrutura do projeto
-```text
-backend/     # API NestJS (auth, fleet, users, messaging, audit, shared)
-frontend/    # App Next.js em FSD (app, processes, entities, features, widgets, shared)
-gitpagedocs/ # Documentação GitPageDocs 1.0.0 (PT/EN/ES)
-docker/      # init.sql do SQL Server e assets de container
-scripts/     # Utilitários (ex.: correção de offload de NIC no WSL2)
-docker-compose.yml
-envexample.txt
+### Executar
+
+1. Copie `envexample.txt` para `.env`.
+2. Defina `SQLSERVER_PASSWORD`, `JWT_SECRET` (aleatório, pelo menos 32 caracteres) e `ADMIN_PASSWORD` (pelo menos 12 caracteres). Não versione esse arquivo.
+3. Execute `docker compose up --build -d`.
+4. Frontend: http://localhost:3001. API: http://localhost:3000/api. Swagger: `/docs` e `/docs-pt`.
+5. Entre com o usuário seed `aivacol` e sua `ADMIN_PASSWORD`.
+
+O Compose sobe SQL Server, inicialização do banco, Redis, MongoDB, API, worker e frontend. Migrations executam na inicialização, com synchronize desativado no SQL Server. Para carregar o mock [seed_vehicles.json](backend/seeds/seed_vehicles.json):
+
+```sh
+docker compose exec backend node dist/src/database/seed-vehicles.js
 ```
 
-### Como executar
-**Docker (recomendado)**
-```bash
-cp envexample.txt .env
-docker compose up --build
-```
-Serviços: API `http://localhost:${HTTP_PORT:-3000}/api`, Swagger (`/docs`, `/docs-pt`), Frontend `http://localhost:${FRONTEND_PORT:-3001}`, RabbitMQ UI `http://localhost:15672`.
+O banco inicializado é `fleetcore`; se mudar SQLSERVER_DB, ajuste `docker/sqlserver/init.sql`.
 
-**Execução manual**
-```bash
-# API
+Para desenvolvimento, copie o `.env` configurado para `backend/.env`, use localhost nos hosts SQL/Redis/Mongo e instale com `npm ci` em cada pasta. No backend, execute `npm run build` antes da primeira inicialização para compilar as migrations. Execute `npm run start:dev` no backend, `npm run start:audit-worker` em outro terminal e `npm run dev -- --port 3001` no frontend. A infraestrutura deve estar disponível. NEXT_PUBLIC_API_URL precisa ser acessível pelo navegador; no Docker as variáveis públicas são passadas durante o build.
+
+### Fluxo e segurança
+
+- CRUD de marcas, modelos e veículos; usuários com autoria, datas e relacionamentos. Rotas de negócio exigem JWT/permissões. Login é público; cadastro exige administrador autenticado.
+- Alterações invalidam o cache de veículos. REDIS_TTL_SECONDS define expiração. Alterar a marca do modelo também invalida buscas por marca.
+- Ao concluir a resposta HTTP, a API publica auditoria no Redis, sem bloquear a resposta e sem conexão Mongo ou outbox. O worker aguarda persistência idempotente por eventId antes de concluir o job.
+- Retry exponencial limitado para erros transitórios. O estado failed retido do BullMQ é a DLQ. Corrija a causa e execute job.retry() pela API BullMQ; não repita o cadastro HTTP para recuperar auditoria.
+- SQL e Redis não compartilham transação. Falha antes do enqueue pode impedir entrega e deve ser investigada nos logs. AOF e noeviction exigem capacidade e backups; não garantem perda zero em falha de máquina.
+- O frontend não repete mutations automaticamente; consultas só repetem erros transitórios.
+
+Fila: AUDIT_QUEUE_NAME, AUDIT_MAX_ATTEMPTS (inclui primeira tentativa), AUDIT_RETRY_DELAY_MS, AUDIT_COMPLETED_RETENTION e WORKER_CONCURRENCY. Jobs falhos não expiram automaticamente.
+
+### Validação
+
+```sh
 cd backend
-npm install
-npm run start:dev   # ou npm run start:prod
+npm ci
+npm test -- --runInBand
+npm run test:e2e -- --runInBand
+# Redis de teste em localhost:6379 (ou REDIS_HOST/REDIS_PORT):
+npm run test:queue
+npm run test:cov -- --runInBand
+npx eslint "{src,tests}/**/*.ts"
+npx tsc --noEmit
+npm run build
 
-# Frontend
 cd ../frontend
-npm install
-npm run dev
+npm ci
+npm test -- --runInBand --coverage
+npm run lint
+npx tsc --noEmit
+npm run build
+npm run test:e2e
 ```
 
-### Scripts úteis
-- `npm run generate:openapi` (backend) – gera as specs Swagger PT/EN.
-- `npm run export:schemas` (backend) – exporta schemas Zod consumidos pelo frontend.
-- A documentação GitPageDocs é publicada automaticamente no GitHub Pages pelo workflow `.github/workflows/gitpagedocs-pages.yml`.
+Testes com infraestrutura real exigem serviços disponíveis. Consulte os scripts nos manifests e o runbook. Testes com adapters simulados não substituem validação real de SQL Server/Redis.
 
-### Variáveis principais (`envexample.txt`)
-- `SQLSERVER_*`, `REDIS_*` (inclui `REDIS_LOCK_TTL`), `MONGO_URI`, `RABBITMQ_*` (inclui `RABBITMQ_RETRY_QUEUE`, `RABBITMQ_DLQ`)
-- `JWT_SECRET`, `JWT_EXPIRES_IN`, `AUTH_SESSION_TTL_SECONDS`
-- `WORKER_CONCURRENCY` (padrão 2), `RETRY_MAX_ATTEMPTS`, `RETRY_INITIAL_DELAY`
-- `RATE_LIMIT_ENABLED`, `RATE_LIMIT_WINDOW_SECONDS`, `RATE_LIMIT_MAX_REQUESTS`, `RATE_LIMIT_AUTH_MAX_REQUESTS`, `RATE_LIMIT_AUTH_WINDOW_SECONDS`
-- `ADMIN_NICKNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`
-- `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_START_THEME`, `NEXT_PUBLIC_APP_NAME`
+### SonarQube
 
-### Testes
-- Backend: `npm run lint`, `npm test`, `npm run test:e2e`, `npm run test:cov`.
-- Frontend: `npm run lint`, `npm test`, `npm run test:e2e`.
+`sonar-project.properties` define fleetcore-api e inclui fontes, scripts, Docker e configurações do repositório, com testes separados e LCOV dos dois aplicativos. Dependências, artefatos de build, arquivos privados de ambiente e clientes gerados ficam fora da análise. Gere cobertura e execute o scanner com SONAR_HOST_URL e SONAR_TOKEN no ambiente:
 
-### Credenciais seed
-- Usuário: `aivacol`
-- Senha: `aivacol123!`
+```sh
+npx --yes --package=@sonar/scan@5.1.0 sonar-scanner-npm "-Dsonar.qualitygate.wait=true"
+```
 
-Para detalhes aprofundados consulte `gitpagedocs/docs/versions/1.0.0/pt`.
+Snippets não equivalem à aprovação do Quality Gate completo. Um servidor localhost não é acessível por runners hospedados no GitHub. Não reduza regras para obter aprovação.
+
+### Documentação
+
+GitPageDocs [PT](gitpagedocs/docs/versions/1.0.0/pt/project-guide.md), [EN](gitpagedocs/docs/versions/1.0.0/en/project-guide.md) e [ES](gitpagedocs/docs/versions/1.0.0/es/project-guide.md). Runtime 0.0.33, conteúdo 1.0.0. O workflow existente publica após envio ao GitHub. `infra/` contém exemplos separados do Compose e não é aplicado automaticamente.
 
 </details>
 
 ## 🇺🇸 English Description
+
 <details>
 <summary><strong>View details</strong></summary>
 
-### Overview
-- NestJS 11 API with JWT/RBAC, Redis sessions (sliding TTL + lock/unlock), per-repository Redis cache, MongoDB audit trail and RabbitMQ messaging.
-- Database protection via Redis: cache, a dedicated rate limit (per user/IP/endpoint), idempotency (`Idempotency-Key`) and distributed locking; resilience with retry, fallback and rollback.
-- App-wide auditing via RabbitMQ → dedicated worker → MongoDB (`audit_events` with `eventId`, `userId`, `sessionId`, `method`, `route`, `statusCode`, `success`, `status`, `processedAt`).
-- Next.js 16 web client (App Router + FSD) powered by Redux Toolkit (auth state) and React Query (fleet data).
-- Bilingual Swagger with a dark theme, ready-to-run examples and pre-filled "Try it out" (`/docs`, `/docs-pt`).
-- Docker Compose spins up SQL Server, Redis, RabbitMQ, MongoDB, API, web app and the audit worker.
-- Trilingual docs in `gitpagedocs/` (PT/EN/ES), published to GitHub Pages.
+Fleet management for the Aivacol challenge: NestJS 11, TypeORM/SQL Server, JWT, Redis caching, and a Next.js 16/React 19 frontend. Requires Node.js 22+ and npm. Asynchronous auditing uses Redis/BullMQ and a separate MongoDB worker.
 
-### Project layout
-```text
-backend/     # NestJS API (auth, fleet, users, messaging, audit, shared)
-frontend/    # Next.js app in FSD (app, processes, entities, features, widgets, shared)
-gitpagedocs/ # GitPageDocs site version 1.0.0 (PT/EN/ES)
-docker/      # SQL Server init.sql and container assets
-scripts/     # Utilities (e.g. WSL2 NIC offload fix)
-docker-compose.yml
-envexample.txt
+### Run
+
+1. Copy `envexample.txt` to `.env`.
+2. Set `SQLSERVER_PASSWORD`, `JWT_SECRET` (random, at least 32 characters), and `ADMIN_PASSWORD` (at least 12 characters). Keep this file out of version control.
+3. Run `docker compose up --build -d`.
+4. Frontend: http://localhost:3001. API: http://localhost:3000/api. Swagger: `/docs` and `/docs-pt`.
+5. Sign in with the seeded user `aivacol` and your `ADMIN_PASSWORD`.
+
+Compose starts SQL Server, database initialization, Redis, MongoDB, the API, the worker, and the frontend. Migrations run at startup, with synchronize disabled for SQL Server. To load the [seed_vehicles.json](backend/seeds/seed_vehicles.json) fixture:
+
+```sh
+docker compose exec backend node dist/src/database/seed-vehicles.js
 ```
 
-### Getting started
-**Docker (recommended)**
-```bash
-cp envexample.txt .env
-docker compose up --build
-```
-Services: API `http://localhost:${HTTP_PORT:-3000}/api`, Swagger (`/docs`, `/docs-pt`), frontend `http://localhost:${FRONTEND_PORT:-3001}`, RabbitMQ UI `http://localhost:15672`.
+The initialized database is `fleetcore`; if you change SQLSERVER_DB, update `docker/sqlserver/init.sql`.
 
-**Manual run**
-```bash
-# API
+For development, copy the configured `.env` to `backend/.env`, use localhost for the SQL/Redis/Mongo hosts, and run `npm ci` in each application folder. In the backend, run `npm run build` before the first startup to compile migrations. Run `npm run start:dev` in the backend, `npm run start:audit-worker` in another terminal, and `npm run dev -- --port 3001` in the frontend. Infrastructure services must be available. NEXT_PUBLIC_API_URL must be accessible from the browser; Docker receives public variables at build time.
+
+### Flow and security
+
+- CRUD for brands, models, and vehicles; users with authorship, timestamps, and relationships. Business routes require JWT authentication and permissions. Login is public; registration requires an authenticated administrator.
+- Changes invalidate the vehicle cache. REDIS_TTL_SECONDS controls expiration. Changing a model's brand also invalidates searches by brand.
+- When an HTTP response finishes, the API publishes an audit event to Redis without blocking the response and without a Mongo connection or outbox. The worker waits for idempotent persistence by eventId before completing the job.
+- Bounded exponential retries handle transient errors. BullMQ's retained failed state serves as the DLQ. Fix the underlying cause and call job.retry() through the BullMQ API; do not repeat an HTTP registration request to recover an audit event.
+- SQL and Redis do not share a transaction. A failure before enqueueing can prevent delivery and must be investigated through logs. AOF and noeviction require capacity planning and backups; they do not guarantee zero data loss during machine failure.
+- The frontend does not retry mutations automatically; queries retry transient errors only.
+
+Queue settings: AUDIT_QUEUE_NAME, AUDIT_MAX_ATTEMPTS (includes the first attempt), AUDIT_RETRY_DELAY_MS, AUDIT_COMPLETED_RETENTION, and WORKER_CONCURRENCY. Failed jobs do not expire automatically.
+
+### Validation
+
+```sh
 cd backend
-npm install
-npm run start:dev   # or npm run start:prod
+npm ci
+npm test -- --runInBand
+npm run test:e2e -- --runInBand
+# Test Redis at localhost:6379 (or REDIS_HOST/REDIS_PORT):
+npm run test:queue
+npm run test:cov -- --runInBand
+npx eslint "{src,tests}/**/*.ts"
+npx tsc --noEmit
+npm run build
 
-# Frontend
 cd ../frontend
-npm install
-npm run dev
+npm ci
+npm test -- --runInBand --coverage
+npm run lint
+npx tsc --noEmit
+npm run build
+npm run test:e2e
 ```
 
-### Handy scripts
-- `npm run generate:openapi` (backend) – rebuild Swagger PT/EN specs.
-- `npm run export:schemas` (backend) – sync validation schemas with the frontend.
-- The GitPageDocs site is published to GitHub Pages automatically by `.github/workflows/gitpagedocs-pages.yml`.
+Tests against real infrastructure require available services. See the manifest scripts and runbook. Tests with mocked adapters do not replace validation against real SQL Server/Redis instances.
 
-### Key environment variables (`envexample.txt`)
-- `SQLSERVER_*`, `REDIS_*` (incl. `REDIS_LOCK_TTL`), `MONGO_URI`, `RABBITMQ_*` (incl. `RABBITMQ_RETRY_QUEUE`, `RABBITMQ_DLQ`)
-- `JWT_SECRET`, `JWT_EXPIRES_IN`, `AUTH_SESSION_TTL_SECONDS`
-- `WORKER_CONCURRENCY` (default 2), `RETRY_MAX_ATTEMPTS`, `RETRY_INITIAL_DELAY`
-- `RATE_LIMIT_ENABLED`, `RATE_LIMIT_WINDOW_SECONDS`, `RATE_LIMIT_MAX_REQUESTS`, `RATE_LIMIT_AUTH_MAX_REQUESTS`, `RATE_LIMIT_AUTH_WINDOW_SECONDS`
-- `ADMIN_NICKNAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`
-- `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_START_THEME`, `NEXT_PUBLIC_APP_NAME`
+### SonarQube
 
-### Tests
-- Backend: `npm run lint`, `npm test`, `npm run test:e2e`, `npm run test:cov`.
-- Frontend: `npm run lint`, `npm test`, `npm run test:e2e`.
+`sonar-project.properties` defines fleetcore-api and includes repository source files, scripts, Docker files, and configuration, with separate tests and LCOV reports for both applications. Dependencies, build artifacts, private environment files, and generated clients are excluded from analysis. Generate coverage and run the scanner with SONAR_HOST_URL and SONAR_TOKEN in the environment:
 
-### Seed credentials
-- User: `aivacol`
-- Password: `aivacol123!`
+```sh
+npx --yes --package=@sonar/scan@5.1.0 sonar-scanner-npm "-Dsonar.qualitygate.wait=true"
+```
 
-Refer to `gitpagedocs/docs/versions/1.0.0/en` for deeper architectural documentation.
+Snippet analysis does not establish a passing full Quality Gate. A localhost server is not accessible from GitHub-hosted runners. Do not weaken rules to obtain a passing result.
+
+### Documentation
+
+GitPageDocs: [PT](gitpagedocs/docs/versions/1.0.0/pt/project-guide.md), [EN](gitpagedocs/docs/versions/1.0.0/en/project-guide.md), and [ES](gitpagedocs/docs/versions/1.0.0/es/project-guide.md). Runtime 0.0.33, content 1.0.0. The existing workflow publishes after pushing to GitHub. `infra/` contains examples separate from Compose and is not applied automatically.
 
 </details>
-
-## 📚 Documentação complementar
-- GitPageDocs (PT/EN/ES): `gitpagedocs/docs/versions/1.0.0` · publicado em https://vidigal-code.github.io/fleetcore-api/
-- Backend README: `backend/README.md`
-- Frontend README: `frontend/README.md`
-
-Sinta-se à vontade para abrir issues ou PRs com melhorias. Boa avaliação! 🚀

@@ -6,9 +6,8 @@ import {
 } from '@nestjs/common';
 import { EntityManager } from 'typeorm';
 
-import { AuditService } from '../../audit/audit.service';
 import { UnitOfWork } from '../../../shared/unit-of-work/unit-of-work';
-import { BRAND_REPOSITORY, MODEL_REPOSITORY } from '../fleet.constants';
+import { RepositoryCacheService } from '../../../shared/cache/repository-cache.service';
 import type { BrandRepository } from '../domain/brand.repository';
 import { Model } from '../domain/model.aggregate';
 import type { ModelRepository } from '../domain/model.repository';
@@ -16,29 +15,21 @@ import { CreateModelDto } from '../dto/create-model.dto';
 import { UpdateModelDto } from '../dto/update-model.dto';
 import { ModelOrmEntity } from '../infrastructure/entities/model.orm-entity';
 import { ModelTypeOrmRepository } from '../infrastructure/repositories/model.typeorm.repository';
-import { EventBusService } from '../../../shared/domain/events';
-import { FeatureToggleService } from '../../../shared/features';
 import {
-  ModelCreatedEvent,
-  ModelDeletedEvent,
-  ModelUpdatedEvent,
-} from '../domain/events';
-import {
-  AUDIT_ENTITY_MODEL,
-  MODEL_EVENT_CREATED,
-  MODEL_EVENT_REMOVED,
-  MODEL_EVENT_UPDATED,
+  BRAND_REPOSITORY,
+  MODEL_REPOSITORY,
+  VEHICLE_CACHE_NAMESPACE,
 } from '../fleet.constants';
 
 @Injectable()
 export class ModelsService {
+  @Inject(RepositoryCacheService)
+  private readonly repositoryCache!: RepositoryCacheService;
+
   constructor(
     @Inject(MODEL_REPOSITORY) private readonly repository: ModelRepository,
     @Inject(BRAND_REPOSITORY) private readonly brandRepository: BrandRepository,
     private readonly unitOfWork: UnitOfWork,
-    private readonly auditService: AuditService,
-    private readonly eventBus: EventBusService,
-    private readonly featureToggleService: FeatureToggleService,
   ) {}
 
   list() {
@@ -76,28 +67,10 @@ export class ModelsService {
       this.scopedRepository(manager).save(model),
     );
 
-    await this.auditService.record({
-      action: MODEL_EVENT_CREATED,
-      entity: AUDIT_ENTITY_MODEL,
-      entityId: created.id,
-      actor,
-      payload: { name: created.name, brandId: created.brandId },
-    });
-
-    await this.featureToggleService.runIfEnabled('domainEvents', () =>
-      this.eventBus.publish(
-        new ModelCreatedEvent({
-          modelId: created.id,
-          actor,
-          snapshot: created,
-        }),
-      ),
-    );
-
     return created;
   }
 
-  async update(id: string, input: UpdateModelDto, actor: string) {
+  async update(id: string, input: UpdateModelDto) {
     const model = await this.repository.findById(id);
     if (!model) {
       throw new NotFoundException('Model not found');
@@ -127,28 +100,12 @@ export class ModelsService {
       this.scopedRepository(manager).save(model),
     );
 
-    await this.auditService.record({
-      action: MODEL_EVENT_UPDATED,
-      entity: AUDIT_ENTITY_MODEL,
-      entityId: updated.id,
-      actor,
-      payload: { name: updated.name, brandId: updated.brandId },
-    });
-
-    await this.featureToggleService.runIfEnabled('domainEvents', () =>
-      this.eventBus.publish(
-        new ModelUpdatedEvent({
-          modelId: updated.id,
-          actor,
-          snapshot: updated,
-        }),
-      ),
-    );
+    await this.repositoryCache.invalidate(VEHICLE_CACHE_NAMESPACE);
 
     return updated;
   }
 
-  async remove(id: string, actor: string) {
+  async remove(id: string) {
     const model = await this.repository.findById(id);
     if (!model) {
       throw new NotFoundException('Model not found');
@@ -157,24 +114,6 @@ export class ModelsService {
     await this.unitOfWork.execute(async (manager) => {
       await this.scopedRepository(manager).remove(model);
     });
-
-    await this.auditService.record({
-      action: MODEL_EVENT_REMOVED,
-      entity: AUDIT_ENTITY_MODEL,
-      entityId: id,
-      actor,
-      payload: { name: model.name },
-    });
-
-    await this.featureToggleService.runIfEnabled('domainEvents', () =>
-      this.eventBus.publish(
-        new ModelDeletedEvent({
-          modelId: model.id,
-          actor,
-          snapshot: model,
-        }),
-      ),
-    );
   }
 
   private scopedRepository(manager: EntityManager): ModelRepository {

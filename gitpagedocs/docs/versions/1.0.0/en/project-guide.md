@@ -1,44 +1,43 @@
 # fleetcore-api: Project context and workflows
 
-GitPageDocs **0.0.32** · 1.0.0 · 2026-11-29
+Node.js 22+, TypeScript 5.9, NestJS 11, TypeORM 0.3, SQL Server, Redis/BullMQ and MongoDB. Frontend: Next.js 16/React 19, TanStack Query and Redux. Modules separate domain, application, persistence and HTTP. The audit worker is independent of the API. Vehicle caching is mandatory; unused internal events and generic resilience policies were removed.
+
+GitPageDocs **0.0.33** · 1.0.0 · 2026-11-29
 
 ## Context
 
-Fleet management for brands, models, vehicles, users, sessions and audit. The frontend browses/manages records according to permissions. SQL Server stores relational domain data, MongoDB stores audit, while Redis/RabbitMQ provide caching, operational controls and messaging.
+Fleet management for brands, models, vehicles, users, sessions and audit. The frontend browses/manages records according to permissions. SQL Server stores relational domain data, MongoDB stores audit, while Redis/BullMQ provide caching, operational controls and messaging.
 
 ## Stack and architecture
 
-NestJS 11, TypeScript 5.7, TypeORM 0.3, Mongoose 8, Redis, RabbitMQ and Cockatiel backend; Next.js 16.2.7/React 19.2.4, TanStack Query 5, Redux Toolkit and Zod frontend. Domain modules separate application, domain, infrastructure and interfaces. API and audit-worker have separate entry points. Ports/repositories, UnitOfWork and domain events structure the application; adapters/feature toggles determine actual behavior.
 
 ```mermaid
 flowchart LR
   UI[Next.js] --> API[NestJS API]
   API --> SQL[SQL Server]
   API --> Cache[Redis]
-  API --> Broker[RabbitMQ]
+  API --> Broker[Redis BullMQ]
   Broker --> Worker[Audit worker]
   Worker --> Mongo[MongoDB]
-  API --> Outbox[Mongo audit outbox on failure]
-  Outbox --> Worker
 ```
 
 ## End-to-end workflows
 
-1. /api/auth/register creates users; /api/auth/login validates credentials and issues a JWT with session context. /api/auth/me reads the profile; update/profile and update/password mutate it; logout invalidates sessionId. JWT signature is not the only validity check: the session is also verified. The source reference links endpoints and permission decorators.
+1. /api/auth/register requires an admin JWT to create users; /api/auth/login validates credentials and issues a JWT with session context. /api/auth/me reads the profile; update/profile and update/password mutate it; logout invalidates sessionId. JWT signature is not the only validity check: the session is also verified. The source reference links endpoints and permission decorators.
 
 2. Brand → associated model → vehicle. VehiclesService checks model existence and uniqueness before persistence and uppercases plates. The aggregate stores plate, chassis, renavam, year, modelId, actor and dates. Search filters plate/model/brand with pagination (page 1, limit 20 defaults). Detailed format rules reside in DTOs/value objects, not only the entity.
 
-3. Reads use RepositoryCacheService when repositoryCache is enabled; writes use UnitOfWork and invalidate list/detail caches. They then record audit and publish domain events. SQL commit and external-system delivery are separate steps, not one transaction spanning SQL, Mongo and the broker.
+3. Reads use RepositoryCacheService with a configurable TTL; writes use UnitOfWork and invalidate list/detail caches. They then record audit and publish domain events. SQL commit and external-system delivery are separate steps, not one transaction spanning SQL, Mongo and the broker.
 
-4. AuditService publishes to the broker with auditAsyncWorker enabled. Publication failure queues a Mongo outbox entry; failure there falls back to direct persistence. With the toggle off it persists directly. The relay runs only in audit-worker, recovers abandoned PROCESSING entries and republishes batches with an attempt limit. Monitor terminal states/logs; fallback cannot eliminate failure of every dependency.
+4. On HTTP response finish, middleware enqueues a Redis job through BullMQ without blocking the response. The API does not connect to MongoDB or write an outbox. The audit-worker runs outside the HTTP request and awaits the idempotent MongoDB upsert by eventId before completing the job. Transient failures use bounded exponential retries; invalid payloads and permanent failures enter the retained failed set, used as the DLQ. Business mutations are not retried automatically.
 
 ## Data, security and limitations
 
-Authentication, roles, rate limiting, idempotency, locks and cache have dedicated modules. Configure controls through AppConfig/feature toggles; Redis installation alone does not enable everything. Correlate audit/logs by correlationId/requestId when present. The frontend uses OpenAPI contracts/schemas; the backend enforces validation/authorization. Generated types are not the primary source to edit.
+Authentication, roles, rate limiting, idempotency, locks and cache have dedicated modules. Configure controls through AppConfig; Redis installation alone does not enable everything. Correlate audit/logs by correlationId/requestId when present. The frontend uses OpenAPI contracts/schemas; the backend enforces validation/authorization. Generated types are not the primary source to edit.
 
 ## Setup, testing and operations
 
-Copy envexample.txt to .env; Compose starts SQL Server/bootstrap, Redis, Mongo, RabbitMQ, API, audit-worker and frontend. Both backend processes are needed for async audit. Use generate:openapi/export:schemas/generate:client with a running API; generate:client references localhost:3000/docs-json. Run backend test/test:e2e/build and frontend test/test:e2e/lint/build with harness dependencies. For stale lists check invalidation/toggle; missing audit, worker/broker/outbox/Mongo; post-login 401, session/Redis/secret. Terraform under infra describes infrastructure; documentation updates do not apply cloud resources.
+Copy envexample.txt to .env; Compose starts SQL Server/bootstrap, Redis, Mongo, API, audit-worker and frontend. Both backend processes are needed for async audit. Use generate:openapi/export:schemas/generate:client with a running API; generate:client references localhost:3000/docs-json. Run backend test/test:e2e/build and frontend test/test:e2e/lint/build with harness dependencies. For stale lists check invalidation/TTL; missing audit, worker/Redis/DLQ/Mongo; post-login 401, session/Redis/secret. The proxy example in infra/nginx is separate from Compose and must be adapted to the deployment environment.
 
 ## Complete reference
 
@@ -46,21 +45,19 @@ Dependencies, commands, endpoints, variables, contracts and tests are in the [so
 
 ## Verifiable sources
 
-- [backend/src/modules/fleet/application/vehicles.service.ts](https://github.com/Vidigal-code/fleetcore-api/blob/a0b587d48f6701f76facddd40828cd47c0c6fbb2/backend/src/modules/fleet/application/vehicles.service.ts)
+- [backend/src/modules/fleet/application/vehicles.service.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/modules/fleet/application/vehicles.service.ts)
 
-- [backend/src/modules/auth/interfaces/http/auth.controller.ts](https://github.com/Vidigal-code/fleetcore-api/blob/a0b587d48f6701f76facddd40828cd47c0c6fbb2/backend/src/modules/auth/interfaces/http/auth.controller.ts)
+- [backend/src/modules/auth/interfaces/http/auth.controller.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/modules/auth/interfaces/http/auth.controller.ts)
 
-- [backend/src/modules/audit/audit.service.ts](https://github.com/Vidigal-code/fleetcore-api/blob/a0b587d48f6701f76facddd40828cd47c0c6fbb2/backend/src/modules/audit/audit.service.ts)
+- [backend/src/modules/audit/audit.service.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/modules/audit/audit.service.ts)
 
-- [backend/src/modules/audit/relays/audit-outbox-relay.service.ts](https://github.com/Vidigal-code/fleetcore-api/blob/a0b587d48f6701f76facddd40828cd47c0c6fbb2/backend/src/modules/audit/relays/audit-outbox-relay.service.ts)
 
-- [backend/src/shared/features/feature-toggle.service.ts](https://github.com/Vidigal-code/fleetcore-api/blob/a0b587d48f6701f76facddd40828cd47c0c6fbb2/backend/src/shared/features/feature-toggle.service.ts)
 
-- [docker-compose.yml](https://github.com/Vidigal-code/fleetcore-api/blob/a0b587d48f6701f76facddd40828cd47c0c6fbb2/docker-compose.yml)
+- [docker-compose.yml](https://github.com/Vidigal-code/fleetcore-api/blob/main/docker-compose.yml)
 
-## Documentation navigation with GitPageDocs 0.0.32
+## Documentation navigation with GitPageDocs 0.0.33
 
-This guide describes the GitPageDocs **0.0.32** runtime. This project's documentation version remains **1.0.0**. Updating text and configuration does not itself update the runtime deployed by the workflow.
+This guide describes the GitPageDocs **0.0.33** runtime. This project's documentation version remains **1.0.0**. Updating text and configuration does not itself update the runtime deployed by the workflow.
 
 ### Tag-based contents
 
@@ -113,3 +110,13 @@ Since 0.0.30, Source code recognizes UTF-16LE and UTF-16BE files by their byte-o
 The Files tree supports horizontal and vertical scrolling and displays complete file and folder names. Clicking a folder row expands or collapses its children without replacing the open file or changing the current URL. The central directory listing, breadcrumbs and filtered folder results continue to navigate directories. Check long names and deeply nested folders in both scroll directions; repeatedly opening and closing a folder must preserve the selected file and URL.
 
 The viewer does not guess the encoding of UTF-16 files without a BOM or add Source code routes automatically. Where this view is configured, open a valid UTF-16 `.gitignore` through the directory list and check that `node_modules/` is readable. Also check an accented filename or file content, emoji and navigation back to the directory on desktop and mobile. The documentation version remains `1.0.0`.
+
+## Audit and DLQ operations
+
+`AUDIT_MAX_ATTEMPTS` includes the first attempt; `AUDIT_RETRY_DELAY_MS` is the exponential backoff base. Terminal jobs remain in `failed` with `removeOnFail: false`: the DLQ uses BullMQ's native state without an extra transfer. Fix the cause, inspect the job and call `job.retry()` through BullMQ. Do not replay HTTP creation to recover audit. Monitor queue depth, age and Redis capacity.
+
+Delivery is at least once: unique `eventId` and upsert prevent duplicates. Redis uses AOF and `noeviction`; plan backups and capacity. Default AOF cannot guarantee zero loss on machine failure. SQL and Redis do not share a transaction: events not received by the queue are not guaranteed. Publication failures must remain observable in logs.
+
+Copy `envexample.txt` to `.env` and set `SQLSERVER_PASSWORD`, `JWT_SECRET` and `ADMIN_PASSWORD`. Seed user: `aivacol`, with the configured password. Outside Compose use localhost for SQL/Redis/Mongo. `NEXT_PUBLIC_API_URL` must be browser reachable; public variables are supplied at build time.
+
+Run tests, lint, typecheck and builds from the README. SonarQube uses `sonar-project.properties` and LCOV; snippet analysis does not establish a full Quality Gate pass.

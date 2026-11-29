@@ -18,8 +18,7 @@ export class AuditEvent {
   @Prop({ required: true })
   actor!: string;
 
-  // Enriched audit envelope (optional, backward-compatible).
-  @Prop()
+  @Prop({ unique: true, sparse: true })
   eventId?: string;
 
   @Prop()
@@ -50,15 +49,14 @@ export class AuditEvent {
   success?: boolean;
 
   @Prop({ type: Object })
-  payload?: Record<string, any>;
+  payload?: Record<string, unknown>;
 
   @Prop({ type: Object })
-  metadata?: Record<string, any>;
+  metadata?: Record<string, unknown>;
 
   @Prop({ required: true, default: Date.now })
   occurredAt!: Date;
 
-  // Processing metadata, written when the event is persisted.
   @Prop({ default: 'processed' })
   status?: string;
 
@@ -70,6 +68,9 @@ export class AuditEvent {
 
   @Prop()
   processedAt?: Date;
+
+  @Prop({ required: true })
+  created_by!: string;
 }
 
 export type AuditEventDocument = AuditEvent & Document;

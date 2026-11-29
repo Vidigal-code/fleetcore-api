@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { Test } from '@nestjs/testing';
 import * as bcrypt from 'bcryptjs';
 
 import { AuthService } from '../../../src/modules/auth/application/auth.service';
@@ -33,7 +34,7 @@ describe('AuthService', () => {
   let configService: jest.Mocked<ConfigService>;
   let sessionService: jest.Mocked<AuthSessionService>;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     usersService = {
       findByEmail: jest.fn(),
       findByNickname: jest.fn(),
@@ -56,12 +57,16 @@ describe('AuthService', () => {
       isActive: jest.fn(),
     } as unknown as jest.Mocked<AuthSessionService>;
 
-    service = new AuthService(
-      usersService,
-      jwtService,
-      configService,
-      sessionService,
-    );
+    const module = await Test.createTestingModule({
+      providers: [
+        AuthService,
+        { provide: UsersService, useValue: usersService },
+        { provide: JwtService, useValue: jwtService },
+        { provide: ConfigService, useValue: configService },
+        { provide: AuthSessionService, useValue: sessionService },
+      ],
+    }).compile();
+    service = module.get(AuthService);
   });
 
   it('authenticates and generates a session on login', async () => {
@@ -113,7 +118,7 @@ describe('AuthService', () => {
       password: 'Test12345678@',
     };
 
-    const result = await service.register(input);
+    const result = await service.register(input, 'aivacol');
 
     const createCalls = usersService.createUser.mock.calls as Array<
       [CreateUserInput]
@@ -122,7 +127,7 @@ describe('AuthService', () => {
 
     expect(payload.nickname).toBe('tester');
     expect(payload.roles).toEqual([UserRole.Admin]);
-    expect(payload.createdBy).toBe('tester');
+    expect(payload.createdBy).toBe('aivacol');
     expect(result.email).toBe(created.email);
   });
 

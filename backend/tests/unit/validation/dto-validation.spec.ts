@@ -126,6 +126,12 @@ describe('DTO validation', () => {
         'page',
       );
     });
+
+    it('rejects fractional pagination values before querying the database', () => {
+      expect(
+        failingProperties(QueryVehiclesDto, { page: 1.5, limit: 20.5 }),
+      ).toEqual(['page', 'limit']);
+    });
   });
 
   describe('LoginDto', () => {

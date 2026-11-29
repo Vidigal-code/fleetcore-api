@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
-import { randomUUID } from 'crypto';
+import { randomUUID } from 'node:crypto';
 
 import type { SecurityConfig } from '../../../shared/config/security.config';
 
@@ -170,7 +170,7 @@ const configureCustomHeaders = (
   });
 };
 
-export const applySecurity = (app: INestApplication) => {
+export const applySecurity = (app: INestApplication): void => {
   const configService = app.get(ConfigService);
   const security = configService.get<SecurityConfig>('security');
 

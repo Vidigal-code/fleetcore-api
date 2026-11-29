@@ -33,3 +33,6 @@ frontend/test-results/
 *.pid
 
 
+
+# analysis artifacts
+.scannerwork/

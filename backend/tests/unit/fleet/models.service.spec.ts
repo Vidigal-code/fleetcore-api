@@ -4,7 +4,6 @@
 
 import { ConflictException, NotFoundException } from '@nestjs/common';
 
-import { AuditService } from '../../../src/modules/audit/audit.service';
 import { ModelsService } from '../../../src/modules/fleet/application/models.service';
 import { Brand } from '../../../src/modules/fleet/domain/brand.aggregate';
 import { Model } from '../../../src/modules/fleet/domain/model.aggregate';
@@ -12,21 +11,12 @@ import type { ModelRepository } from '../../../src/modules/fleet/domain/model.re
 import type { BrandRepository } from '../../../src/modules/fleet/domain/brand.repository';
 import { UnitOfWork } from '../../../src/shared/unit-of-work/unit-of-work';
 import { ModelTypeOrmRepository } from '../../../src/modules/fleet/infrastructure/repositories/model.typeorm.repository';
-import { EventBusService } from '../../../src/shared/domain/events';
-import { FeatureToggleService } from '../../../src/shared/features';
-import {
-  AUDIT_ENTITY_MODEL,
-  MODEL_EVENT_CREATED,
-} from '../../../src/modules/fleet/fleet.constants';
 
 describe('ModelsService', () => {
   let service: ModelsService;
   let modelRepository: jest.Mocked<ModelRepository>;
   let brandRepository: jest.Mocked<BrandRepository>;
   let unitOfWork: jest.Mocked<UnitOfWork>;
-  let auditService: jest.Mocked<AuditService>;
-  let eventBus: jest.Mocked<EventBusService>;
-  let featureToggleService: jest.Mocked<FeatureToggleService>;
 
   beforeEach(() => {
     modelRepository = {
@@ -50,26 +40,7 @@ describe('ModelsService', () => {
       execute: jest.fn(),
     } as unknown as jest.Mocked<UnitOfWork>;
 
-    auditService = {
-      record: jest.fn(),
-    } as unknown as jest.Mocked<AuditService>;
-
-    eventBus = {
-      publish: jest.fn(),
-    } as unknown as jest.Mocked<EventBusService>;
-
-    featureToggleService = {
-      runIfEnabled: jest.fn((_, task: () => unknown) => task()),
-    } as unknown as jest.Mocked<FeatureToggleService>;
-
-    service = new ModelsService(
-      modelRepository,
-      brandRepository,
-      unitOfWork,
-      auditService,
-      eventBus,
-      featureToggleService,
-    );
+    service = new ModelsService(modelRepository, brandRepository, unitOfWork);
   });
 
   afterEach(() => jest.restoreAllMocks());
@@ -118,16 +89,6 @@ describe('ModelsService', () => {
     );
 
     expect(scopedRepository.save).toHaveBeenCalledTimes(1);
-    expect(auditService.record).toHaveBeenCalledWith(
-      expect.objectContaining({
-        action: MODEL_EVENT_CREATED,
-        actor: 'tester',
-        entity: AUDIT_ENTITY_MODEL,
-      }),
-    );
-    expect(eventBus.publish).toHaveBeenCalledWith(
-      expect.objectContaining({ name: MODEL_EVENT_CREATED }),
-    );
     expect(result.name).toBe('Ranger');
   });
 });

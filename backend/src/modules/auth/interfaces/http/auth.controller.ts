@@ -27,6 +27,9 @@ import { UpdatePasswordDto } from '../../dto/update-password.dto';
 import { UpdateProfileDto } from '../../dto/update-profile.dto';
 import { Public } from '../../decorators/public.decorator';
 import { AuthRateLimit } from '../../../../apps/api/security/rate-limit.decorator';
+import { Roles } from '../../decorators/roles.decorator';
+import { UserRole } from '../../../users/domain/user-role.enum';
+import { resolveActor } from '../../utils/actor.util';
 
 @ApiTags('Authentication')
 @ApiAuthErrors()
@@ -64,7 +67,7 @@ export class AuthController {
     if (!user) {
       throw new NotFoundException('User context not found');
     }
-    const found = await this.usersService.findByEmail(user.email);
+    const found = await this.usersService.findById(user.sub);
     if (!found) {
       throw new NotFoundException('User not found');
     }
@@ -77,12 +80,13 @@ export class AuthController {
     };
   }
 
-  @Public()
   @Post('register')
+  @Roles(UserRole.Admin)
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Registrar novo usuário / Register a new user' })
   @ApiCreated('Usuário criado.', 'User created.')
-  async register(@Body() dto: RegisterDto) {
-    return this.authService.register(dto);
+  async register(@Body() dto: RegisterDto, @CurrentUser() user: JwtPayload) {
+    return this.authService.register(dto, resolveActor(user));
   }
 
   @UseGuards(JwtAuthGuard)

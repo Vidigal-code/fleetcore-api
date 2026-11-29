@@ -1,3 +1,5 @@
+name: fleetcore-api
+
 services:
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
@@ -5,7 +7,7 @@ services:
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: "Developer"
-      MSSQL_SA_PASSWORD: "${SQLSERVER_PASSWORD:-YourStrong@Passw0rd}"
+      MSSQL_SA_PASSWORD: "${SQLSERVER_PASSWORD:?Set SQLSERVER_PASSWORD in .env}"
     ports:
       - "${SQLSERVER_PORT:-1433}:1433"
     volumes:
@@ -32,7 +34,7 @@ services:
       sqlserver:
         condition: service_healthy
     environment:
-      MSSQL_SA_PASSWORD: "${SQLSERVER_PASSWORD:-YourStrong@Passw0rd}"
+      MSSQL_SA_PASSWORD: "${SQLSERVER_PASSWORD:?Set SQLSERVER_PASSWORD in .env}"
     volumes:
       - ./docker/sqlserver:/init:ro
     entrypoint: ["/bin/bash", "-c"]
@@ -45,7 +47,7 @@ services:
   redis:
     image: redis:7-alpine
     container_name: fleetcore-redis
-    command: redis-server --appendonly yes
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
     ports:
       - "${REDIS_PORT:-6379}:6379"
     volumes:
@@ -74,36 +76,18 @@ services:
     networks:
       - fleetnet
 
-  rabbitmq:
-    image: rabbitmq:3-management
-    container_name: fleetcore-rabbitmq
-    ports:
-      - "${RABBITMQ_PORT:-5672}:5672"
-      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
-    volumes:
-      - rabbitmq_data:/var/lib/rabbitmq
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-      start_period: 20s
-    networks:
-      - fleetnet
-
   backend:
     build:
       context: ./backend
     container_name: fleetcore-backend
     environment:
       NODE_ENV: "production"
-      HTTP_PORT: "${HTTP_PORT:-3000}"
+      HTTP_PORT: "3000"
 
       SQLSERVER_HOST: "sqlserver"
       SQLSERVER_PORT: "1433"
       SQLSERVER_USER: "${SQLSERVER_USER:-sa}"
-      SQLSERVER_PASSWORD: "${SQLSERVER_PASSWORD:-YourStrong@Passw0rd}"
-      SQLSERVER_PASSWORD_FALLBACK: "${SQLSERVER_PASSWORD_FALLBACK:-YourStrong@Passw0rd}"
+      SQLSERVER_PASSWORD: "${SQLSERVER_PASSWORD:?Set SQLSERVER_PASSWORD in .env}"
       SQLSERVER_DB: "${SQLSERVER_DB:-fleetcore}"
 
       REDIS_HOST: "redis"
@@ -111,23 +95,16 @@ services:
       REDIS_TTL_SECONDS: "${REDIS_TTL_SECONDS:-120}"
       REDIS_LOCK_TTL: "${REDIS_LOCK_TTL:-30}"
 
-      JWT_SECRET: "${JWT_SECRET:-fleetcore_dev_secret_change_me}"
+      JWT_SECRET: "${JWT_SECRET:?Set JWT_SECRET in .env}"
       JWT_EXPIRES_IN: "${JWT_EXPIRES_IN:-3600s}"
       AUTH_SESSION_TTL_SECONDS: "${AUTH_SESSION_TTL_SECONDS:-3600}"
+      SECURITY_CORS_ALLOWED_ORIGINS: "${SECURITY_CORS_ALLOWED_ORIGINS:-http://localhost:3001}"
 
-      MONGO_URI: "mongodb://mongo:27017/fleetcore"
 
-      RABBITMQ_URI: "amqp://rabbitmq:5672"
-      RABBITMQ_EXCHANGE: "${RABBITMQ_EXCHANGE:-fleetcore.events}"
-      RABBITMQ_QUEUE: "${RABBITMQ_QUEUE:-fleetcore.vehicles}"
-      RABBITMQ_AUDIT_QUEUE: "${RABBITMQ_AUDIT_QUEUE:-fleetcore.audit}"
-      RABBITMQ_RETRY_QUEUE: "${RABBITMQ_RETRY_QUEUE:-fleetcore.retry}"
-      RABBITMQ_DLQ: "${RABBITMQ_DLQ:-fleetcore.dead-letter}"
-      RABBITMQ_CONNECT_TIMEOUT_MS: "${RABBITMQ_CONNECT_TIMEOUT_MS:-15000}"
-      RABBITMQ_RECONNECT_SECONDS: "${RABBITMQ_RECONNECT_SECONDS:-5}"
-      RABBITMQ_HEARTBEAT_SECONDS: "${RABBITMQ_HEARTBEAT_SECONDS:-30}"
-      RABBITMQ_RETRY_DELAY_MS: "${RABBITMQ_RETRY_DELAY_MS:-10000}"
-
+      AUDIT_QUEUE_NAME: "${AUDIT_QUEUE_NAME:-fleetcore.audit}"
+      AUDIT_MAX_ATTEMPTS: "${AUDIT_MAX_ATTEMPTS:-5}"
+      AUDIT_RETRY_DELAY_MS: "${AUDIT_RETRY_DELAY_MS:-1000}"
+      AUDIT_COMPLETED_RETENTION: "${AUDIT_COMPLETED_RETENTION:-1000}"
       WORKER_CONCURRENCY: "${WORKER_CONCURRENCY:-2}"
 
       RATE_LIMIT_ENABLED: "${RATE_LIMIT_ENABLED:-true}"
@@ -136,13 +113,11 @@ services:
       RATE_LIMIT_AUTH_MAX_REQUESTS: "${RATE_LIMIT_AUTH_MAX_REQUESTS:-10}"
       RATE_LIMIT_AUTH_WINDOW_SECONDS: "${RATE_LIMIT_AUTH_WINDOW_SECONDS:-60}"
 
-      RETRY_MAX_ATTEMPTS: "${RETRY_MAX_ATTEMPTS:-5}"
-      RETRY_INITIAL_DELAY: "${RETRY_INITIAL_DELAY:-1000}"
 
       ADMIN_NICKNAME: "${ADMIN_NICKNAME:-aivacol}"
       ADMIN_EMAIL: "${ADMIN_EMAIL:-aivacol@fleetcore.local}"
       ADMIN_NAME: "${ADMIN_NAME:-Aivacol Admin}"
-      ADMIN_PASSWORD: "${ADMIN_PASSWORD:-aivacol123!}"
+      ADMIN_PASSWORD: "${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}"
     ports:
       - "${HTTP_PORT:-3000}:3000"
     depends_on:
@@ -152,18 +127,10 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
-      mongo:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
     networks:
       - fleetnet
 
-  # Consumidor dedicado da fila de auditoria (fleetcore.audit): le os eventos
-  # publicados no RabbitMQ e persiste em MongoDB (audit_events). Tambem roda o
-  # relay do outbox (audit_outbox -> RabbitMQ quando o broker volta) e o
-  # retry/dead-letter (fleetcore.retry / fleetcore.dead-letter) quando o Mongo
-  # falha. Usa a mesma imagem do backend, mas com o entrypoint do worker.
+  # Redis jobs are acknowledged only after MongoDB persistence.
   audit-worker:
     build:
       context: ./backend
@@ -175,38 +142,14 @@ services:
       REDIS_PORT: "6379"
       REDIS_TTL_SECONDS: "${REDIS_TTL_SECONDS:-120}"
       REDIS_LOCK_TTL: "${REDIS_LOCK_TTL:-30}"
-      SQLSERVER_HOST: "sqlserver"
-      SQLSERVER_PORT: "1433"
-      SQLSERVER_USER: "${SQLSERVER_USER:-sa}"
-      SQLSERVER_PASSWORD: "${SQLSERVER_PASSWORD:-YourStrong@Passw0rd}"
-      SQLSERVER_PASSWORD_FALLBACK: "${SQLSERVER_PASSWORD_FALLBACK:-YourStrong@Passw0rd}"
-      SQLSERVER_DB: "${SQLSERVER_DB:-fleetcore}"
-      JWT_SECRET: "${JWT_SECRET:-fleetcore_dev_secret_change_me}"
-      JWT_EXPIRES_IN: "${JWT_EXPIRES_IN:-3600s}"
       MONGO_URI: "mongodb://mongo:27017/fleetcore"
-      RABBITMQ_URI: "amqp://rabbitmq:5672"
-      RABBITMQ_EXCHANGE: "${RABBITMQ_EXCHANGE:-fleetcore.events}"
-      RABBITMQ_QUEUE: "${RABBITMQ_QUEUE:-fleetcore.vehicles}"
-      RABBITMQ_AUDIT_QUEUE: "${RABBITMQ_AUDIT_QUEUE:-fleetcore.audit}"
-      RABBITMQ_RETRY_QUEUE: "${RABBITMQ_RETRY_QUEUE:-fleetcore.retry}"
-      RABBITMQ_DLQ: "${RABBITMQ_DLQ:-fleetcore.dead-letter}"
-      RABBITMQ_CONNECT_TIMEOUT_MS: "${RABBITMQ_CONNECT_TIMEOUT_MS:-15000}"
-      RABBITMQ_RECONNECT_SECONDS: "${RABBITMQ_RECONNECT_SECONDS:-5}"
-      RABBITMQ_HEARTBEAT_SECONDS: "${RABBITMQ_HEARTBEAT_SECONDS:-30}"
-      RABBITMQ_RETRY_DELAY_MS: "${RABBITMQ_RETRY_DELAY_MS:-10000}"
-      RABBITMQ_AUDIT_MAX_ATTEMPTS: "${RABBITMQ_AUDIT_MAX_ATTEMPTS:-5}"
+      AUDIT_QUEUE_NAME: "${AUDIT_QUEUE_NAME:-fleetcore.audit}"
+      AUDIT_MAX_ATTEMPTS: "${AUDIT_MAX_ATTEMPTS:-5}"
+      AUDIT_RETRY_DELAY_MS: "${AUDIT_RETRY_DELAY_MS:-1000}"
+      AUDIT_COMPLETED_RETENTION: "${AUDIT_COMPLETED_RETENTION:-1000}"
       WORKER_CONCURRENCY: "${WORKER_CONCURRENCY:-2}"
-      AUDIT_OUTBOX_RELAY_INTERVAL_MS: "${AUDIT_OUTBOX_RELAY_INTERVAL_MS:-5000}"
-      AUDIT_OUTBOX_BATCH_SIZE: "${AUDIT_OUTBOX_BATCH_SIZE:-20}"
-      AUDIT_OUTBOX_MAX_ATTEMPTS: "${AUDIT_OUTBOX_MAX_ATTEMPTS:-10}"
     depends_on:
-      sqlserver:
-        condition: service_healthy
-      sqlserver-init:
-        condition: service_completed_successfully
       mongo:
-        condition: service_healthy
-      rabbitmq:
         condition: service_healthy
       redis:
         condition: service_healthy
@@ -216,6 +159,11 @@ services:
   frontend:
     build:
       context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: "${NEXT_PUBLIC_API_URL:-http://localhost:3000/api}"
+        NEXT_PUBLIC_APP_NAME: "${NEXT_PUBLIC_APP_NAME:-Fleetcore}"
+        NEXT_PUBLIC_CACHE_TTL_SECONDS: "${REDIS_TTL_SECONDS:-120}"
+        NEXT_PUBLIC_START_THEME: "${NEXT_PUBLIC_START_THEME:-light}"
     container_name: fleetcore-frontend
     environment:
       NODE_ENV: "production"
@@ -238,4 +186,3 @@ volumes:
   sqlserver_data:
   redis_data:
   mongo_data:
-  rabbitmq_data:

@@ -57,15 +57,23 @@ export const getMobileNavItemClassName = ({ active }: { active: boolean }) =>
       : 'border-border/60 bg-surface/80 text-foreground hover:border-accent/50 hover:bg-accent/10 hover:text-accent',
   );
 
-export const createPathMatcher = (pathname: string) => {
-  const trimmed = pathname.replace(/\/+$/, '') || '/';
+const normalizePath = (path: string): string => {
+  let end = path.length;
+  while (end > 0 && path[end - 1] === '/') {
+    end -= 1;
+  }
+  return path.slice(0, end) || '/';
+};
+
+export const createPathMatcher = (pathname: string): ((href: string) => boolean) => {
+  const trimmed = normalizePath(pathname);
 
   return (href: string) => {
     const [path] = href.split('#');
     if (!path) {
       return false;
     }
-    const normalized = path.replace(/\/+$/, '') || '/';
+    const normalized = normalizePath(path);
     return normalized === trimmed;
   };
 };

@@ -7,7 +7,7 @@ import { applySecurity } from './apps/api/security/security-setup';
 import { setupSwagger } from './apps/api/swagger/swagger.factory';
 import { SanitizeInputPipe } from './apps/api/security/sanitize.pipe';
 
-async function bootstrap() {
+async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(ApiModule);
   const configService = app.get(ConfigService);
 
@@ -34,7 +34,8 @@ async function bootstrap() {
 
   setupSwagger(app);
 
-  const port = appConfig?.port ?? parseInt(process.env.PORT ?? '3000', 10);
+  const port =
+    appConfig?.port ?? Number.parseInt(process.env.PORT ?? '3000', 10);
   await app.listen(port, '0.0.0.0');
 
   const logger = new Logger('Bootstrap');

@@ -36,9 +36,6 @@ export const HomeHero = () => (
             Acessar painel
             <ArrowRight className="h-4 w-4" />
           </ActionLink>
-          <ActionLink href={ROUTES.register} variant="secondary" fullWidthOnMobile>
-            Criar conta admin
-          </ActionLink>
         </div>
       </Stack>
     </Surface>

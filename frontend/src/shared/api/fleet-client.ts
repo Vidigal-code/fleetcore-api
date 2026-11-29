@@ -18,10 +18,10 @@ import {
 } from '@/shared/schemas';
 import { httpClient } from '@/shared/api/http-client';
 
-const idParamSchema = z.object({ id: z.string().uuid() });
+const idParamSchema = z.object({ id: z.uuid() });
 const brandListSchema = z.array(brandEntitySchema);
 const modelListSchema = z.array(modelEntitySchema);
-const modelFilterSchema = z.object({ brandId: z.string().uuid().optional() });
+const modelFilterSchema = z.object({ brandId: z.uuid().optional() });
 
 const enforceVehicleInput = (input: unknown) =>
   createVehicleSchema.extend({

@@ -29,7 +29,7 @@ export class RolesGuard implements CanActivate {
       .switchToHttp()
       .getRequest<Request & { user?: JwtPayload }>();
     const user = request.user;
-    if (!user || !user.roles) {
+    if (!user?.roles) {
       throw new ForbiddenException('Missing RBAC context');
     }
 

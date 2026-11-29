@@ -27,9 +27,9 @@ export interface CreateUserProps {
 }
 
 export class User {
-  private constructor(private props: UserProps) {}
+  private constructor(private readonly props: UserProps) {}
 
-  static create(props: CreateUserProps) {
+  static create(props: CreateUserProps): User {
     const now = props.createdAt ?? new Date();
     return new User({
       id: props.id ?? randomUUID(),
@@ -44,68 +44,68 @@ export class User {
     });
   }
 
-  static restore(props: UserProps) {
+  static restore(props: UserProps): User {
     return new User(props);
   }
 
-  updatePassword(hash: string) {
+  updatePassword(hash: string): void {
     this.props.passwordHash = hash;
     this.touch();
   }
 
-  updateProfile(name: string, nickname: string, email: string) {
+  updateProfile(name: string, nickname: string, email: string): void {
     this.props.name = name;
     this.props.nickname = nickname;
     this.props.email = email;
     this.touch();
   }
 
-  updateRoles(roles: UserRole[]) {
+  updateRoles(roles: UserRole[]): void {
     this.props.roles = roles;
     this.touch();
   }
 
-  private touch() {
+  private touch(): void {
     this.props.updatedAt = new Date();
   }
 
-  get id() {
+  get id(): string {
     return this.props.id;
   }
 
-  get nickname() {
+  get nickname(): string {
     return this.props.nickname;
   }
 
-  get name() {
+  get name(): string {
     return this.props.name;
   }
 
-  get email() {
+  get email(): string {
     return this.props.email;
   }
 
-  get passwordHash() {
+  get passwordHash(): string {
     return this.props.passwordHash;
   }
 
-  get roles() {
+  get roles(): UserRole[] {
     return this.props.roles;
   }
 
-  get createdAt() {
+  get createdAt(): Date {
     return this.props.createdAt;
   }
 
-  get updatedAt() {
+  get updatedAt(): Date {
     return this.props.updatedAt;
   }
 
-  get createdBy() {
+  get createdBy(): string {
     return this.props.createdBy;
   }
 
-  toJSON() {
+  toJSON(): Omit<UserProps, 'passwordHash'> {
     return {
       id: this.id,
       nickname: this.nickname,

@@ -135,7 +135,7 @@ export const MainFooter = () => {
 
   const monogram = getBrandMonogram(appConfig.appName);
   const currentYear = new Date().getFullYear();
-  const ctaHref = isAuthenticated ? ROUTES.dashboard : navigation.cta?.href ?? ROUTES.register;
+  const ctaHref = isAuthenticated ? ROUTES.dashboard : navigation.cta?.href ?? ROUTES.login;
   const ctaLabel = isAuthenticated ? FOOTER_CTA_LABEL_AUTH : navigation.cta?.label ?? FOOTER_CTA_LABEL_GUEST;
 
   return (

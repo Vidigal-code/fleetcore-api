@@ -32,14 +32,14 @@ interface ThemeProviderProps {
 }
 
 export const ThemeProvider = ({ children }: ThemeProviderProps) => {
-  const [theme, setThemeState] = useState<ThemeMode>(DEFAULT_THEME);
+  const [theme, setTheme] = useState<ThemeMode>(DEFAULT_THEME);
   const [isReady, setIsReady] = useState(false);
 
   useEffect(() => {
     const initial = readStoredTheme() ?? DEFAULT_THEME;
     applyThemeClass(initial);
     startTransition(() => {
-      setThemeState(initial);
+      setTheme(initial);
       setIsReady(true);
     });
   }, []);
@@ -54,12 +54,12 @@ export const ThemeProvider = ({ children }: ThemeProviderProps) => {
 
   const handleSetTheme = (mode: ThemeMode) => {
     startTransition(() => {
-      setThemeState(mode);
+      setTheme(mode);
     });
   };
 
   const toggleTheme = () => {
-    setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
   };
 
   const value = useMemo<ThemeContextValue>(

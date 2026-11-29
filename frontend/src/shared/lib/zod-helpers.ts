@@ -1,19 +1,13 @@
 import { z } from 'zod';
 
-export interface RequiredStringOptions {
-  trim?: boolean;
-}
+export const requiredString = (message: string): z.ZodString =>
+  z.string().min(1, { error: message });
 
-export const requiredString = (message: string, options?: RequiredStringOptions) => {
-  let schema = z.string();
-  if (options?.trim) {
-    schema = schema.trim();
-  }
-  return schema.min(1, { message });
-};
+export const requiredTrimmedString = (message: string): z.ZodString =>
+  z.string().trim().min(1, { error: message });
 
-export const requiredUuid = (message: string, invalidMessage: string) =>
-  requiredString(message, { trim: true }).uuid(invalidMessage);
+export const requiredUuid = (message: string, invalidMessage: string): z.ZodPipe<z.ZodString, z.ZodUUID> =>
+  requiredTrimmedString(message).pipe(z.uuid(invalidMessage));
 
-export const requiredNumber = (message: string) =>
-  z.number().refine((value) => !Number.isNaN(value), { message });
+export const requiredNumber = (message: string): z.ZodNumber =>
+  z.number({ error: message });

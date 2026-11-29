@@ -1,9 +1,7 @@
-import Link from 'next/link';
 import type { Metadata } from 'next';
 
 import { LoginForm } from '@/features/auth/login/ui/login-form';
 import { appConfig } from '@/shared/config/env';
-import { ROUTES } from '@/shared/constants/routes';
 import { RequireGuest } from '@/processes/auth/ui/require-guest';
 import { AppShell } from '@/widgets/layout/app-shell';
 
@@ -12,21 +10,19 @@ export const metadata: Metadata = {
 };
 
 interface LoginPageProps {
-  searchParams?: Record<string, string | string[] | undefined>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-export default function LoginPage({ searchParams }: LoginPageProps) {
+export default async function LoginPage({ searchParams }: Readonly<LoginPageProps>) {
   const resolveParam = (value: string | string[] | undefined) =>
     Array.isArray(value) ? value[0] : value;
 
-  const registered = resolveParam(searchParams?.registered);
-  const passwordReset = resolveParam(searchParams?.passwordReset);
+  const params = await searchParams;
+  const passwordReset = resolveParam(params.passwordReset);
 
   const successMessage = passwordReset === '1'
     ? 'Senha atualizada com sucesso. Entre novamente para continuar.'
-    : registered === '1'
-      ? 'Cadastro realizado com sucesso. Entre com suas credenciais administrativas.'
-      : null;
+    : null;
 
   return (
     <AppShell>
@@ -53,10 +49,7 @@ export default function LoginPage({ searchParams }: LoginPageProps) {
                 </span>
               </div>
               <div className="text-xs text-muted">
-                Ainda não possui credenciais?{' '}
-                <Link href={ROUTES.register} className="text-accent hover:text-accent-strong">
-                  Criar conta agora
-                </Link>
+                Para obter acesso, entre em contato com o administrador da frota.
               </div>
             </div>
             <LoginForm successMessage={successMessage} />

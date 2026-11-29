@@ -34,9 +34,8 @@ export const InputField = forwardRef<HTMLInputElement, InputFieldProps>(
           <span className="text-xs font-semibold text-danger" role="alert">
             {error}
           </span>
-        ) : hint ? (
-          <span className="text-xs text-muted">{hint}</span>
         ) : null}
+        {!error && hint ? <span className="text-xs text-muted">{hint}</span> : null}
       </label>
     );
   },

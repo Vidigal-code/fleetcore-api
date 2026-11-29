@@ -49,7 +49,6 @@ const publicNavigation: NavigationConfig = {
   support: SUPPORT_LINKS,
   spotlight: [
     { id: 'login', label: 'Entrar', href: ROUTES.login },
-    { id: 'register', label: 'Criar conta', href: ROUTES.register },
     { id: 'recover', label: 'Recuperar acesso', href: ROUTES.recoverPassword },
   ],
   cta: undefined,

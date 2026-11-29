@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
-import { requiredString } from '@/shared/lib/zod-helpers';
+import { requiredString, requiredTrimmedString } from '@/shared/lib/zod-helpers';
 
 export const loginSchema = z.object({
-  identifier: requiredString('Informe seu usuário ou e-mail.', { trim: true }).min(
+  identifier: requiredTrimmedString('Informe seu usuário ou e-mail.').min(
     3,
     'Informe um identificador válido.',
   ),

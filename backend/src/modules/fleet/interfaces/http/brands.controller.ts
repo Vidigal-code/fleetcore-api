@@ -82,12 +82,8 @@ export class BrandsController {
   @ApiParam(BRAND_ID_PARAM)
   @ApiOk('Marca atualizada.', 'Brand updated.')
   @ApiResourceNotFound('Marca', 'Brand')
-  async update(
-    @Param('id') id: string,
-    @Body() dto: UpdateBrandDto,
-    @CurrentUser() user: JwtPayload,
-  ) {
-    const brand = await this.brandsService.update(id, dto, resolveActor(user));
+  async update(@Param('id') id: string, @Body() dto: UpdateBrandDto) {
+    const brand = await this.brandsService.update(id, dto);
     return toBrandResponse(brand);
   }
 
@@ -97,7 +93,7 @@ export class BrandsController {
   @ApiParam(BRAND_ID_PARAM)
   @ApiOk('Marca removida.', 'Brand removed.')
   @ApiResourceNotFound('Marca', 'Brand')
-  remove(@Param('id') id: string, @CurrentUser() user: JwtPayload) {
-    return this.brandsService.remove(id, resolveActor(user));
+  remove(@Param('id') id: string) {
+    return this.brandsService.remove(id);
   }
 }

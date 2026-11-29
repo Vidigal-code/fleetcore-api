@@ -1,10 +1,10 @@
 import { z } from 'zod';
 
-import { requiredString } from '@/shared/lib/zod-helpers';
+import { requiredTrimmedString } from '@/shared/lib/zod-helpers';
 import { BRAND_NAME_MIN_LENGTH, BRAND_NAME_MAX_LENGTH } from '@/shared/schemas';
 
 export const brandSchema = z.object({
-  name: requiredString('Informe o nome da marca.', { trim: true })
+  name: requiredTrimmedString('Informe o nome da marca.')
     .min(BRAND_NAME_MIN_LENGTH, 'Nome muito curto.')
     .max(BRAND_NAME_MAX_LENGTH, 'Nome muito longo.'),
 });

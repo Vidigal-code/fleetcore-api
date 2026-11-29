@@ -9,16 +9,11 @@ import {
   AuthConfig,
   AuditConfig,
   DatabaseConfig,
-  FeatureFlagKey,
-  FeatureToggleConfig,
-  FeatureToggleMap,
   JwtConfig,
   MessagingConfig,
   RateLimitConfig,
-  ResilienceConfig,
   RedisConfig,
 } from './app-config.types';
-import { defaultFeatureToggles } from './feature-toggle.config';
 
 @Injectable()
 export class AppConfigService {
@@ -89,53 +84,8 @@ export class AppConfigService {
   }
 
   get messaging(): MessagingConfig {
-    return {
-      uri: this.configService.getOrThrow<string>('messaging.uri'),
-      exchange: this.configService.get<string>(
-        'messaging.exchange',
-        'fleetcore.events',
-      ),
-      queue: this.configService.get<string>(
-        'messaging.queue',
-        'fleetcore.vehicles',
-      ),
-      auditQueue: this.configService.get<string>(
-        'messaging.auditQueue',
-        'fleetcore.audit',
-      ),
-      retryQueue: this.configService.get<string>(
-        'messaging.retryQueue',
-        'fleetcore.retry',
-      ),
-      deadLetterQueue: this.configService.get<string>(
-        'messaging.deadLetterQueue',
-        'fleetcore.dead-letter',
-      ),
-      retryDelayMs: this.configService.get<number>(
-        'messaging.retryDelayMs',
-        10_000,
-      ),
-      workerConcurrency: this.configService.get<number>(
-        'messaging.workerConcurrency',
-        2,
-      ),
-      connection: {
-        timeoutMs: this.configService.get<number>(
-          'messaging.connection.timeoutMs',
-          15_000,
-        ),
-        reconnectSeconds: this.configService.get<number>(
-          'messaging.connection.reconnectSeconds',
-          5,
-        ),
-        heartbeatSeconds: this.configService.get<number>(
-          'messaging.connection.heartbeatSeconds',
-          30,
-        ),
-      },
-    };
+    return this.configService.getOrThrow<MessagingConfig>('messaging');
   }
-
   get audit(): AuditConfig {
     return {
       mongoUri: this.configService.getOrThrow<string>('audit.mongoUri'),
@@ -150,24 +100,5 @@ export class AppConfigService {
     return (
       this.configService.get<SwaggerConfig>('swagger') ?? { documents: [] }
     );
-  }
-
-  get features(): FeatureToggleConfig {
-    const flags = this.configService.get<FeatureToggleMap>('features.flags');
-    return {
-      flags: { ...defaultFeatureToggles, ...(flags ?? {}) },
-    };
-  }
-
-  get resilience(): ResilienceConfig {
-    const value = this.configService.get<ResilienceConfig>('resilience');
-    if (!value) {
-      throw new Error('Resilience configuration is missing');
-    }
-    return value;
-  }
-
-  getFeatureFlag(flag: FeatureFlagKey, defaultValue = false): boolean {
-    return this.features.flags[flag] ?? defaultValue;
   }
 }

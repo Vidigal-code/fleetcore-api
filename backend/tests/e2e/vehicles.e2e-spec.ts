@@ -21,9 +21,8 @@ import {
 import { VehicleTypeOrmRepository } from '../../src/modules/fleet/infrastructure/repositories/vehicle.typeorm.repository';
 import { ModelTypeOrmRepository } from '../../src/modules/fleet/infrastructure/repositories/model.typeorm.repository';
 import { BrandTypeOrmRepository } from '../../src/modules/fleet/infrastructure/repositories/brand.typeorm.repository';
-import { AuditService } from '../../src/modules/audit/audit.service';
-import { MessagingService } from '../../src/modules/messaging/messaging.service';
 import { RedisService } from '../../src/shared/cache/redis.service';
+import { RepositoryCacheService } from '../../src/shared/cache/repository-cache.service';
 
 describe('VehiclesController (e2e)', () => {
   let app: INestApplication;
@@ -49,6 +48,7 @@ describe('VehiclesController (e2e)', () => {
       providers: [
         VehiclesService,
         UnitOfWork,
+        RepositoryCacheService,
         {
           provide: VEHICLE_REPOSITORY,
           useFactory: (ds: DataSource) =>
@@ -67,8 +67,6 @@ describe('VehiclesController (e2e)', () => {
             BrandTypeOrmRepository.create(ds.getRepository(BrandOrmEntity)),
           inject: [DataSource],
         },
-        { provide: AuditService, useValue: { record: jest.fn() } },
-        { provide: MessagingService, useValue: { publish: jest.fn() } },
         {
           provide: RedisService,
           useValue: {
@@ -80,13 +78,7 @@ describe('VehiclesController (e2e)', () => {
         },
         {
           provide: ConfigService,
-          useValue: {
-            get: jest
-              .fn()
-              .mockImplementation((key: string) =>
-                key === 'redis.ttlSeconds' ? 60 : undefined,
-              ),
-          },
+          useValue: new ConfigService({ redis: { ttlSeconds: 60 } }),
         },
       ],
     }).compile();

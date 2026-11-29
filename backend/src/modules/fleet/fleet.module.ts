@@ -3,7 +3,6 @@ import { TypeOrmModule, getRepositoryToken } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 
 import { AuditModule } from '../audit/audit.module';
-import { MessagingModule } from '../messaging/messaging.module';
 import { BrandsService } from './application/brands.service';
 import { ModelsService } from './application/models.service';
 import { VehiclesService } from './application/vehicles.service';
@@ -25,7 +24,6 @@ import { VehicleOrmEntity } from './infrastructure/entities/vehicle.orm-entity';
 import { BrandsController } from './interfaces/http/brands.controller';
 import { ModelsController } from './interfaces/http/models.controller';
 import { VehiclesController } from './interfaces/http/vehicles.controller';
-import { FleetDomainEventListener } from './application/listeners/fleet-domain-event.listener';
 
 @Module({
   imports: [
@@ -35,7 +33,6 @@ import { FleetDomainEventListener } from './application/listeners/fleet-domain-e
       VehicleOrmEntity,
     ]),
     AuditModule,
-    MessagingModule,
   ],
   controllers: [BrandsController, ModelsController, VehiclesController],
   providers: [
@@ -43,7 +40,6 @@ import { FleetDomainEventListener } from './application/listeners/fleet-domain-e
     ModelsService,
     VehiclesService,
     FleetSeederService,
-    FleetDomainEventListener,
     {
       provide: BRAND_REPOSITORY,
       useFactory: (repository: Repository<BrandOrmEntity>): BrandRepository =>

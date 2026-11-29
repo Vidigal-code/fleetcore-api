@@ -1,5 +1,13 @@
 import '@testing-library/jest-dom';
 
+HTMLDialogElement.prototype.showModal = function (): void {
+  this.setAttribute('open', '');
+};
+
+HTMLDialogElement.prototype.close = function (): void {
+  this.removeAttribute('open');
+};
+
 class LocalStorageMock {
   private store: Record<string, string> = {};
 

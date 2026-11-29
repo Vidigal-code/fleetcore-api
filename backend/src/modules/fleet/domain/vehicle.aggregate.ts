@@ -25,9 +25,9 @@ export interface CreateVehicleProps {
 }
 
 export class Vehicle {
-  private constructor(private props: VehicleProps) {}
+  private constructor(private readonly props: VehicleProps) {}
 
-  static create(props: CreateVehicleProps) {
+  static create(props: CreateVehicleProps): Vehicle {
     const now = props.createdAt ?? new Date();
     return new Vehicle({
       id: props.id ?? randomUUID(),
@@ -42,11 +42,13 @@ export class Vehicle {
     });
   }
 
-  static restore(props: VehicleProps) {
+  static restore(props: VehicleProps): Vehicle {
     return new Vehicle(props);
   }
 
-  update(details: Partial<Omit<CreateVehicleProps, 'modelId' | 'createdBy'>>) {
+  update(
+    details: Partial<Omit<CreateVehicleProps, 'modelId' | 'createdBy'>>,
+  ): void {
     this.props.licensePlate = details.licensePlate ?? this.props.licensePlate;
     this.props.chassis = details.chassis ?? this.props.chassis;
     this.props.renavam = details.renavam ?? this.props.renavam;
@@ -54,52 +56,52 @@ export class Vehicle {
     this.touch();
   }
 
-  changeModel(modelId: string) {
+  changeModel(modelId: string): void {
     this.props.modelId = modelId;
     this.touch();
   }
 
-  private touch() {
+  private touch(): void {
     this.props.updatedAt = new Date();
   }
 
-  get id() {
+  get id(): string {
     return this.props.id;
   }
 
-  get licensePlate() {
+  get licensePlate(): string {
     return this.props.licensePlate;
   }
 
-  get chassis() {
+  get chassis(): string {
     return this.props.chassis;
   }
 
-  get renavam() {
+  get renavam(): string {
     return this.props.renavam;
   }
 
-  get year() {
+  get year(): number {
     return this.props.year;
   }
 
-  get modelId() {
+  get modelId(): string {
     return this.props.modelId;
   }
 
-  get createdAt() {
+  get createdAt(): Date {
     return this.props.createdAt;
   }
 
-  get updatedAt() {
+  get updatedAt(): Date {
     return this.props.updatedAt;
   }
 
-  get createdBy() {
+  get createdBy(): string {
     return this.props.createdBy;
   }
 
-  toJSON() {
+  toJSON(): VehicleProps {
     return {
       id: this.id,
       licensePlate: this.licensePlate,

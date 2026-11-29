@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const VEHICLE_YEAR_MIN = 1900;
 export const VEHICLE_YEAR_MAX = 2100;
-export const LICENSE_PLATE_REGEX = /^[A-Z]{3}[0-9][A-Z0-9][0-9]{2}$/i;
+export const LICENSE_PLATE_REGEX = /^[A-Z]{3}\d[A-Z\d]\d{2}$/i;
 export const BRAND_NAME_MIN_LENGTH = 1;
 export const BRAND_NAME_MAX_LENGTH = 120;
 export const MODEL_NAME_MIN_LENGTH = 1;
@@ -17,15 +17,15 @@ export const createVehicleSchema = z.object({
   chassis: z.string().min(1),
   renavam: z.string().min(1),
   year: z.coerce.number().int().min(VEHICLE_YEAR_MIN).max(VEHICLE_YEAR_MAX),
-  modelId: z.string().uuid(),
+  modelId: z.uuid(),
 });
 
 export const updateVehicleSchema = createVehicleSchema.partial();
 
 export const vehicleEntitySchema = createVehicleSchema.extend({
-  id: z.string().uuid(),
-  createdAt: z.string().datetime({ offset: true }),
-  updatedAt: z.string().datetime({ offset: true }),
+  id: z.uuid(),
+  createdAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
   createdBy: z.string(),
 });
 
@@ -38,8 +38,8 @@ export const vehicleListSchema = z.object({
 
 export const queryVehiclesSchema = z.object({
   licensePlate: z.string().optional(),
-  modelId: z.string().uuid().optional(),
-  brandId: z.string().uuid().optional(),
+  modelId: z.uuid().optional(),
+  brandId: z.uuid().optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -51,26 +51,24 @@ export const createBrandSchema = z.object({
 export const updateBrandSchema = createBrandSchema.partial();
 
 export const brandEntitySchema = createBrandSchema.extend({
-  id: z.string().uuid(),
-  createdAt: z.string().datetime({ offset: true }),
-  updatedAt: z.string().datetime({ offset: true }),
+  id: z.uuid(),
+  createdAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
   createdBy: z.string(),
 });
 
 export const createModelSchema = z.object({
   name: z.string().min(MODEL_NAME_MIN_LENGTH).max(MODEL_NAME_MAX_LENGTH),
-  brandId: z.string().uuid().optional(),
+  brandId: z.uuid().optional(),
 });
 
 export const updateModelSchema = createModelSchema.partial();
 
 export const modelEntitySchema = createModelSchema.extend({
-  id: z.string().uuid(),
-  // A API retorna brandId: null para modelos sem marca; optional() sozinho
-  // rejeita null e quebra o parse da lista inteira. nullish() aceita null.
-  brandId: z.string().uuid().nullish(),
-  createdAt: z.string().datetime({ offset: true }),
-  updatedAt: z.string().datetime({ offset: true }),
+  id: z.uuid(),
+  brandId: z.uuid().nullish(),
+  createdAt: z.iso.datetime({ offset: true }),
+  updatedAt: z.iso.datetime({ offset: true }),
   createdBy: z.string(),
 });
 

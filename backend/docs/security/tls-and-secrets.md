@@ -1,151 +1,113 @@
+# TLS e segredos / TLS and secrets
+
 ## 🇧🇷 Descrição em Português
+
 <details>
-<summary><strong>Ver Detalhes</strong></summary>
+<summary><strong>Ver detalhes</strong></summary>
 
-### Blueprint de Proxy Reverso TLS
+### Configuração e credenciais
 
-- **Nginx**: utilize a configuração de exemplo em `infra/nginx/fleetcore.conf`.
-  - Termina a camada TLS com cifragem moderna (`TLSv1.2+`, HTTP/2) e aplica HSTS com preload.
-  - Aplica cabeçalhos de segurança (HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy) antes de encaminhar para o NestJS.
-  - Propaga `X-Request-Id`/`X-Correlation-Id` para manter a observabilidade.
-  - Redireciona automaticamente HTTP → HTTPS (301).
-- **Certificados**: automatize emissão com Let’s Encrypt (`certbot`) ou AWS Certificate Manager; renove via cron/cliente ACME e recarregue o Nginx sem downtime.
-- **Implantação**: posicione o proxy próximo ao ponto de entrada (ALB / API Gateway) e resolva o upstream via DNS interno (`api:3000`).
+O template de configuração é [envexample.txt](../../../envexample.txt), na raiz. [backend/envexample.txt](../../envexample.txt) apenas referencia esse arquivo.
 
-### Estratégia de Gestão de Segredos
+- Para Docker Compose, copie o template para `.env` na raiz e preencha `SQLSERVER_PASSWORD`, `JWT_SECRET` e `ADMIN_PASSWORD` antes de executar `docker compose up --build`.
+- Para executar a API e o worker localmente, copie o mesmo template para `backend/.env` e ajuste `SQLSERVER_HOST`, `REDIS_HOST` e o host de `MONGO_URI` para `localhost`. Os comandos ficam no [README do backend](../../README.md).
+- A [validação de ambiente](../../src/shared/config/env.validation.ts) exige `JWT_SECRET` com pelo menos 32 caracteres e `ADMIN_PASSWORD` com pelo menos 12. Use valores aleatórios e exclusivos por ambiente; não versione arquivos `.env` nem exponha seus valores em logs.
+- O seed cria o administrador `aivacol` quando ele ainda não existe. Alterar `ADMIN_PASSWORD` não troca a senha de um usuário já criado. A troca de senha autenticada usa `POST /api/auth/update/password`.
+- As senhas informadas no cadastro e na troca de senha devem ter pelo menos 12 caracteres, incluindo maiúscula, minúscula, número e símbolo.
+- `JWT_EXPIRES_IN` define a validade do token, com unidade explícita, como `3600s`; `AUTH_SESSION_TTL_SECONDS` define o TTL da sessão no Redis.
 
-1. **Vault Central**
-   - *AWS Secrets Manager (produção)*: armazene credenciais (`SQLSERVER_PASSWORD`, `JWT_SECRET`, etc.) com rotação automática.
-   - *HashiCorp Vault (self-hosted)*: utilize KV v2 para segredos estáticos e o engine de banco para credenciais dinâmicas.
-   - *Mozilla SOPS (GitOps)*: criptografe manifestos de ambiente versionados (KMS/GCP/Azure) para estágios/QA.
+As configurações são carregadas do ambiente por `ConfigModule`. Este repositório não implementa um provedor de cofre, recuperação de segredos em nuvem ou rotação automática. A operação deve atualizar as credenciais no serviço correspondente e na configuração da aplicação, reiniciar os processos afetados e verificar a autenticação. Trocar `JWT_SECRET` invalida os tokens assinados com a chave anterior.
 
-2. **Resgate em Tempo Real**
-   - Implemente `SecretsProvider` com contrato claro (ex.: `SecretStore`) retornando valores resolvidos.
-   - No bootstrap do Nest, diferencie ambiente (`production` vs `local`) e sobreponha `ConfigModule` com segredos buscados antes da criação do app.
-   - Faça cache em memória com TTL e auto-refresh; exponha health checks para falhar rápido em caso de indisponibilidade.
+### Controles da API
 
-3. **Rotação Automatizada**
-   - Agende jobs (AWS Lambda/Vault Agent) → atualize o cofre → dispare pipeline CI que:
-     1. Gera novo deploy com `CONFIG_VERSION` incrementado (Kubernetes/Compose detecta).
-     2. Executa smoke tests garantindo autenticação e integrações.
-     3. Revoga o segredo antigo após janela de segurança.
+As rotas de negócio exigem JWT e uma sessão ativa no Redis. `POST /api/auth/login` é público; `POST /api/auth/register` exige administrador. O logout revoga a sessão atual.
 
-4. **Desenvolvimento Local**
-   - Continue usando `.env` (veja `.env.example`).
-   - Ofereça provider fake retornando valores do `.env` para simplificar DX.
-  - Restrinja acesso a `.env` em CI e prefira YAMLs criptografados (SOPS) para ambientes não produtivos.
+A aplicação usa validação de DTOs, rejeição de propriedades não declaradas, sanitização de entrada e cabeçalhos de segurança via Helmet. Configure `SECURITY_CORS_ALLOWED_ORIGINS` para as origens autorizadas do frontend.
 
-5. **Governança Operacional**
-   - Conceda privilégios mínimos (aplicação apenas leitura, jobs de rotação com escrita).
-   - Ative auditoria de acesso (CloudTrail / Vault audit) e envie para SIEM.
-   - Documente runbook “break-glass” para emergências.
+O guard de rate limit usa Redis por usuário ou IP e endpoint. `RATE_LIMIT_WINDOW_SECONDS` e `RATE_LIMIT_MAX_REQUESTS` definem o limite geral; `RATE_LIMIT_AUTH_WINDOW_SECONDS` e `RATE_LIMIT_AUTH_MAX_REQUESTS` definem o limite de login. Exceder o orçamento retorna HTTP 429. Consulte a [configuração](../../src/shared/config/rate-limit.config.ts) e o [guard](../../src/apps/api/security/rate-limit.guard.ts).
 
-#### Pipeline de Rotação (exemplo)
+### Auditoria assíncrona
 
-```yaml
-name: rotate-secrets
-on:
-  workflow_dispatch:
-  schedule:
-    - cron: '0 3 * * 1'
+O fluxo é API → fila Redis/BullMQ → audit-worker → MongoDB. A API não conecta ao MongoDB. A auditoria HTTP é enfileirada após o encerramento da resposta; uma falha de publicação é registrada em log, sem reabrir a resposta nem garantir entrega desse evento.
 
-jobs:
-  rotate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: aws secretsmanager get-secret-value --secret-id fleetcore/prod --query SecretString --output text > secrets.json
-      - run: node scripts/rotate-secrets.mjs secrets.json
-      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
-        with:
-          task-definition: ecs/task-def.json
-      - run: npm run test:smoke --workspace backend
-```
+O worker valida a mensagem e faz um upsert por `eventId` antes de concluir o job. Falhas transitórias do MongoDB recebem retry com backoff exponencial; mensagens inválidas e falhas permanentes encerram as tentativas imediatamente. Os jobs que terminam em `failed` permanecem na própria fila como DLQ.
 
-### Endurecimento de WAF / API Gateway
+- `AUDIT_QUEUE_NAME`: nome compartilhado entre produtor e worker.
+- `AUDIT_MAX_ATTEMPTS`: total máximo de tentativas, incluindo a primeira.
+- `AUDIT_RETRY_DELAY_MS`: atraso inicial do backoff em milissegundos.
+- `WORKER_CONCURRENCY`: quantidade de jobs processados simultaneamente.
+- `AUDIT_COMPLETED_RETENTION`: limite de jobs concluídos mantidos para inspeção.
 
-- **AWS WAF:** associe ACL ao CloudFront/ALB, habilite rule sets gerenciados (CommonRuleSet, KnownBadInputs, IP reputation) e crie regra de rate limit (ex.: 200 req/5 min/IP).
-- **Paths Sensíveis:** proteja `/admin/**`, `/metrics` com allow-list de IP via IP sets.
-- **Controles Geo/IP:** bloqueie regiões desnecessárias; atualize listas de ameaça diariamente.
-- **Observabilidade:** replique logs do WAF para Kinesis Firehose → S3 → Athena e alerte via SNS sobre picos (≥10 bloqueios/min).
-- **Gateway/Proxy:** preserve `X-Forwarded-*`, imponha TLS 1.2+, aplique rate limiting adicional (API Gateway usage plans/Cloudflare) e limite tamanho de payload (`client_max_body_size`, `maxBodySize`).
-- **Rate limit na aplicação (defense-in-depth):** além do WAF, a API aplica um `RateLimitGuard` baseado em Redis por usuário/IP/endpoint (`RATE_LIMIT_*`), com orçamento mais estrito para `POST /auth/login` (`RATE_LIMIT_AUTH_*`) e resposta `429 { success, message, retryAfter }`; tentativas bloqueadas são auditadas.
-- **Pentest recorrente:** review trimestral das regras + OWASP ZAP baseline atrás do WAF.
+O [Compose](../../../docker-compose.yml) habilita AOF e `noeviction` no Redis e mantém volumes para Redis, MongoDB e SQL Server. Isso não substitui backups e monitoramento. Inspecione a causa dos jobs falhos antes de reprocessá-los; não há uma API administrativa de DLQ implementada. O [consumer](../../src/modules/audit/consumers/audit-events.consumer.ts) define quais falhas são recuperáveis.
+
+### TLS e implantação
+
+O Compose fornecido atende à execução local e expõe portas de banco e cache; ele não inclui proxy TLS. Antes de usar em outro ambiente, restrinja essas portas à rede necessária e ajuste as credenciais e os controles de acesso dos serviços.
+
+[infra/nginx/fleetcore.conf](../../../infra/nginx/fleetcore.conf) é um exemplo de proxy, não uma configuração pronta para o Compose. Antes de aplicá-lo:
+
+1. Substitua o domínio e os caminhos dos certificados pelos valores do ambiente. Emissão e renovação dos certificados ficam sob responsabilidade da infraestrutura.
+2. Ajuste o upstream: o serviço do Compose se chama `backend`, enquanto o exemplo usa `api`. O proxy precisa alcançar a mesma rede do serviço.
+3. Preserve o prefixo `/api` exigido pelo NestJS. A barra final de `proxy_pass http://api:3000/;` no exemplo remove esse prefixo; adapte a diretiva ao roteamento real, por exemplo `proxy_pass http://backend:3000;` para um proxy na rede do Compose.
+4. Revise a política HSTS, incluindo subdomínios e preload, antes de habilitá-la para o domínio.
+5. Valide a configuração com `nginx -t` e teste login e uma rota protegida pelo endereço HTTPS. Revise os cabeçalhos encaminhados e a identificação do cliente no proxy e na aplicação.
+
+Não há recursos AWS, WAF, Vault ou pipeline de rotação provisionados por este repositório.
 
 </details>
 
 ## 🇺🇸 English Description
+
 <details>
-<summary><strong>View Details</strong></summary>
+<summary><strong>View details</strong></summary>
 
-### TLS Reverse Proxy Blueprint
+### Configuration and credentials
 
-- **Nginx**: use the sample config at `infra/nginx/fleetcore.conf`.
-  - Terminates TLS with modern ciphers (`TLSv1.2+`, HTTP/2) and enforces HSTS preload.
-  - Applies security headers (HSTS, X-Frame-Options, Referrer-Policy, Permissions-Policy) before hitting NestJS.
-  - Propagates `X-Request-Id`/`X-Correlation-Id` for observability.
-  - Redirects HTTP → HTTPS (301).
-- **Certificates**: automate issuance via Let’s Encrypt (`certbot`) or AWS Certificate Manager; renew with cron/ACME and reload Nginx gracefully.
-- **Deployment**: place the proxy close to ingress (ALB/API Gateway) and resolve the upstream through internal DNS (`api:3000`).
+The configuration template is [envexample.txt](../../../envexample.txt) at the repository root. [backend/envexample.txt](../../envexample.txt) only points to that file.
 
-### Secrets Management Strategy
+- For Docker Compose, copy the template to `.env` at the root and set `SQLSERVER_PASSWORD`, `JWT_SECRET`, and `ADMIN_PASSWORD` before running `docker compose up --build`.
+- To run the API and worker locally, copy the same template to `backend/.env` and change `SQLSERVER_HOST`, `REDIS_HOST`, and the host in `MONGO_URI` to `localhost`. Commands are listed in the [backend README](../../README.md).
+- [Environment validation](../../src/shared/config/env.validation.ts) requires at least 32 characters for `JWT_SECRET` and 12 for `ADMIN_PASSWORD`. Use random, unique values for each environment; keep `.env` files out of version control and their values out of logs.
+- The seed creates the `aivacol` administrator when it does not exist. Changing `ADMIN_PASSWORD` does not change an existing user's password. Authenticated password changes use `POST /api/auth/update/password`.
+- Passwords submitted for registration and password changes require at least 12 characters, including uppercase, lowercase, a number, and a symbol.
+- `JWT_EXPIRES_IN` sets token lifetime with an explicit unit, such as `3600s`; `AUTH_SESSION_TTL_SECONDS` sets the Redis session TTL.
 
-1. **Central Vault**
-   - *AWS Secrets Manager (prod)*: store sensitive values (`SQLSERVER_PASSWORD`, `JWT_SECRET`, etc.) with auto rotation.
-   - *HashiCorp Vault (self-hosted)*: KV v2 for static secrets; DB engine for dynamic SQL credentials.
-   - *Mozilla SOPS (GitOps)*: keep environment manifests encrypted in Git (KMS/GCP/Azure keys) for staging/QA.
+`ConfigModule` loads configuration from the environment. This repository does not implement a vault provider, cloud secret retrieval, or automatic rotation. Operators must update credentials in the corresponding service and application configuration, restart affected processes, and verify authentication. Changing `JWT_SECRET` invalidates tokens signed with the previous key.
 
-2. **Runtime Fetching**
-   - Implement a `SecretsProvider`/`SecretStore` contract returning resolved secrets.
-   - During bootstrap, detect environment and override Nest `ConfigModule` before app creation.
-   - Cache secrets with TTL and provide health checks to fail fast on outages.
+### API controls
 
-3. **Rotation Workflow**
-   - Schedule jobs (Lambda/Vault agent) → refresh vault → trigger CI pipeline to:
-     1. Redeploy with `CONFIG_VERSION` bump (Kubernetes/Compose pick it up).
-     2. Run smoke tests validating new credentials.
-     3. Revoke the old secret after a grace window.
+Business routes require JWT and an active Redis session. `POST /api/auth/login` is public; `POST /api/auth/register` requires an administrator. Logout revokes the current session.
 
-4. **Local Development**
-   - Keep using `.env` (see `.env.example`).
-   - Supply a mock provider returning `.env` values for developer convenience.
-   - Block `.env` usage in CI and rely on SOPS-encrypted manifests for shared lower environments.
+The application uses DTO validation, rejection of undeclared properties, input sanitization, and security headers through Helmet. Set `SECURITY_CORS_ALLOWED_ORIGINS` to the authorized frontend origins.
 
-5. **Operational Guardrails**
-   - Enforce least privilege IAM (application read-only, rotation jobs write).
-   - Enable audit logging (CloudTrail / Vault audit devices) and forward to SIEM.
-   - Maintain a break-glass manual rotation runbook.
+The rate limit guard uses Redis per user or IP and endpoint. `RATE_LIMIT_WINDOW_SECONDS` and `RATE_LIMIT_MAX_REQUESTS` set the general budget; `RATE_LIMIT_AUTH_WINDOW_SECONDS` and `RATE_LIMIT_AUTH_MAX_REQUESTS` set the login budget. Exceeding the budget returns HTTP 429. See the [configuration](../../src/shared/config/rate-limit.config.ts) and [guard](../../src/apps/api/security/rate-limit.guard.ts).
 
-#### Rotation CI Pipeline (Example)
+### Asynchronous auditing
 
-```yaml
-name: rotate-secrets
-on:
-  workflow_dispatch:
-  schedule:
-    - cron: '0 3 * * 1'
+The flow is API → Redis/BullMQ queue → audit-worker → MongoDB. The API does not connect to MongoDB. HTTP audit events are queued after the response finishes; publishing failures are logged without reopening the response or guaranteeing delivery of that event.
 
-jobs:
-  rotate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - run: aws secretsmanager get-secret-value --secret-id fleetcore/prod --query SecretString --output text > secrets.json
-      - run: node scripts/rotate-secrets.mjs secrets.json
-      - uses: aws-actions/amazon-ecs-deploy-task-definition@v2
-        with:
-          task-definition: ecs/task-def.json
-      - run: npm run test:smoke --workspace backend
-```
+The worker validates the message and upserts by `eventId` before completing the job. Transient MongoDB failures receive retries with exponential backoff; invalid messages and permanent failures stop attempts immediately. Jobs ending in `failed` remain in the same queue as the DLQ.
 
-### WAF / API Gateway Hardening Checklist
+- `AUDIT_QUEUE_NAME`: queue name shared by producer and worker.
+- `AUDIT_MAX_ATTEMPTS`: maximum total attempts, including the first.
+- `AUDIT_RETRY_DELAY_MS`: initial backoff delay in milliseconds.
+- `WORKER_CONCURRENCY`: number of jobs processed concurrently.
+- `AUDIT_COMPLETED_RETENTION`: number of completed jobs retained for inspection.
 
-- **AWS WAF:** attach ACL to CloudFront/ALB, enable managed rule sets (CommonRuleSet, KnownBadInputs, IP reputation) and add rate limits (~200 req/5 min/IP).
-- **Sensitive Paths:** guard `/admin/**`, `/metrics` via IP allow-lists.
-- **Geo/IP Controls:** block unused regions, ingest threat intel feeds daily.
-- **Observability:** stream logs to Kinesis Firehose → S3 → Athena; raise SNS alerts on spikes (>=10 blocks/min).
-- **Gateway / Reverse Proxy:** maintain `X-Forwarded-*`, enforce TLS 1.2+, add gateway-side throttling (API Gateway usage plans, Cloudflare rules), and cap body sizes (`client_max_body_size`, `maxBodySize`).
-- **Application-level rate limit (defense-in-depth):** beyond the WAF, the API enforces a Redis-backed `RateLimitGuard` per user/IP/endpoint (`RATE_LIMIT_*`), with a stricter budget for `POST /auth/login` (`RATE_LIMIT_AUTH_*`) and a `429 { success, message, retryAfter }` response; blocked attempts are audited.
-- **Pen Testing Loop:** quarterly rule reviews plus OWASP ZAP baseline exercises behind the WAF.
+[Compose](../../../docker-compose.yml) enables Redis AOF and `noeviction` and retains volumes for Redis, MongoDB, and SQL Server. This does not replace backups and monitoring. Inspect failed jobs before replaying them; no administrative DLQ API is implemented. The [consumer](../../src/modules/audit/consumers/audit-events.consumer.ts) defines recoverable failures.
+
+### TLS and deployment
+
+The supplied Compose supports local execution and exposes database and cache ports; it does not include a TLS proxy. Before using it in another environment, restrict those ports to the required network and adjust service credentials and access controls.
+
+[infra/nginx/fleetcore.conf](../../../infra/nginx/fleetcore.conf) is a proxy example, not a ready-to-use Compose configuration. Before applying it:
+
+1. Replace the domain and certificate paths with environment-specific values. Infrastructure operators are responsible for certificate issuance and renewal.
+2. Adjust the upstream: the Compose service is named `backend`, while the example uses `api`. The proxy must reach the service network.
+3. Preserve the `/api` prefix required by NestJS. The trailing slash in the example's `proxy_pass http://api:3000/;` removes that prefix; adapt the directive to actual routing, for example `proxy_pass http://backend:3000;` for a proxy on the Compose network.
+4. Review HSTS policy, including subdomains and preload, before enabling it for the domain.
+5. Validate with `nginx -t` and test login and a protected route through HTTPS. Review forwarded headers and client identification in the proxy and application.
+
+This repository does not provision AWS resources, WAF, Vault, or a rotation pipeline.
 
 </details>

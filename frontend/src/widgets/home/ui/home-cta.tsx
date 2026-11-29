@@ -23,13 +23,12 @@ export const HomeCta = () => (
           Centralize cadastros, auditorias e indicadores em uma única camada
         </h2>
         <p className="max-w-2xl text-sm text-muted sm:text-base">
-          Monte fluxos de aprovação, conecte APIs REST e acompanhe cada alteração com logs assinados
-          digitalmente.
+          Gerencie veículos, modelos e marcas e acompanhe as alterações no histórico de auditoria.
         </p>
       </Stack>
       <div className="flex w-full flex-col items-center gap-3 sm:flex-row sm:justify-end">
-        <ActionLink href={ROUTES.register} variant="primary" fullWidthOnMobile>
-          Criar conta agora
+        <ActionLink href={ROUTES.login} variant="primary" fullWidthOnMobile>
+          Acessar painel
           <ArrowRight className="h-4 w-4" />
         </ActionLink>
         <ActionLink

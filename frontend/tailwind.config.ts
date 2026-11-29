@@ -20,8 +20,8 @@ const config: Config = {
         },
       },
       fontFamily: {
-        sans: ['var(--font-sans)', 'Manrope', 'system-ui', 'sans-serif'],
-        mono: ['var(--font-mono)', 'Fira Code', 'monospace'],
+        sans: ['system-ui', 'sans-serif'],
+        mono: ['ui-monospace', 'monospace'],
       },
       colors: {
         background: withAlpha('--color-background'),

@@ -10,7 +10,6 @@ import type { Request } from 'express';
 
 import { AppConfigService } from '../../../shared/config/app-config.service';
 import { RateLimitService } from '../../../shared/cache/rate-limit.service';
-import { AuditService } from '../../../modules/audit/audit.service';
 import type { JwtPayload } from '../../../modules/auth/domain/jwt-payload.interface';
 import { RATE_LIMIT_KEY, RateLimitOptions } from './rate-limit.decorator';
 
@@ -27,7 +26,6 @@ export class RateLimitGuard implements CanActivate {
     private readonly reflector: Reflector,
     private readonly rateLimitService: RateLimitService,
     private readonly appConfigService: AppConfigService,
-    private readonly auditService: AuditService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -47,7 +45,6 @@ export class RateLimitGuard implements CanActivate {
     );
 
     if (!result.allowed) {
-      this.recordBlocked(request, scope, result.retryAfter);
       throw new HttpException(
         {
           success: false,
@@ -93,25 +90,5 @@ export class RateLimitGuard implements CanActivate {
   private resolveRoute(request: AuthenticatedRequest): string {
     const route = (request as { route?: { path?: string } }).route;
     return route?.path ?? request.path;
-  }
-
-  private recordBlocked(
-    request: AuthenticatedRequest,
-    scope: string,
-    retryAfter: number,
-  ): void {
-    void this.auditService.record({
-      action: `${request.method} ${this.resolveRoute(request)}`,
-      entity: 'rate_limit',
-      entityId: scope,
-      actor: request.user?.nickname ?? 'anonymous',
-      payload: { retryAfter },
-      metadata: {
-        eventType: 'rate_limit.blocked',
-        ip: request.ip,
-        method: request.method,
-        route: this.resolveRoute(request),
-      },
-    });
   }
 }

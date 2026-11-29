@@ -134,7 +134,7 @@ const MobileSpotlightNavigation = ({
 }: {
   onNavigate: () => void;
   links: ReturnType<typeof getNavigationConfig>['spotlight'];
-  cta?: ReturnType<typeof getNavigationConfig>['cta'];
+  cta: ReturnType<typeof getNavigationConfig>['cta'];
 }) => {
   if (links.length === 0 && !cta) {
     return null;

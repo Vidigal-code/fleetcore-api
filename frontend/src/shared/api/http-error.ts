@@ -1,18 +1,19 @@
-import type { AxiosError } from 'axios';
+import { isAxiosError } from 'axios';
 
 export interface ApiErrorDetails {
   message: string;
 }
 
 export const extractErrorMessage = (error: unknown): string => {
-  if ((error as AxiosError)?.isAxiosError) {
-    const axiosError = error as AxiosError<{ message?: string; error?: string }>;
-    return (
-      axiosError.response?.data?.message ??
-      axiosError.response?.data?.error ??
-      axiosError.message ??
-      'Algo inesperado aconteceu.'
-    );
+  if (isAxiosError<{ message?: unknown; error?: unknown }>(error)) {
+    const data = error.response?.data;
+    if (typeof data?.message === 'string') return data.message;
+    if (Array.isArray(data?.message)) {
+      const messages = data.message.filter((message): message is string => typeof message === 'string');
+      if (messages.length > 0) return messages.join('; ');
+    }
+    if (typeof data?.error === 'string') return data.error;
+    return error.message || 'Algo inesperado aconteceu.';
   }
 
   if (error instanceof Error) {

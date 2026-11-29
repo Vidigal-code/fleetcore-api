@@ -1,144 +1,110 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { mongo } from 'mongoose';
 import {
-  MessageHandlerErrorBehavior,
-  RabbitSubscribe,
-} from '@golevelup/nestjs-rabbitmq';
-
-import { AppConfigService } from '../../../shared/config/app-config.service';
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Job, UnrecoverableError, Worker } from 'bullmq';
+import { z } from 'zod';
 import { AuditWriterService } from '../audit-writer.service';
-import { MessagingService } from '../../messaging/messaging.service';
-import {
-  AUDIT_MAX_DELIVERY_ATTEMPTS,
-  AUDIT_ROUTING_KEY,
-} from '../audit.constants';
+import type {
+  MessagingConfig,
+  RedisConfig,
+} from '../../../shared/config/app-config.types';
 
-/** Minimal shape of an AMQP message envelope (avoids an amqplib type dep). */
-interface AmqpEnvelope {
-  readonly properties?: {
-    readonly headers?: Record<string, unknown>;
-  };
-}
+const auditMessageSchema = z.object({
+  action: z.string().min(1),
+  entity: z.string().min(1),
+  entityId: z.string().min(1),
+  actor: z.string().min(1),
+  eventId: z.string().min(1),
+  occurredAt: z.iso.datetime(),
+  eventType: z.string().optional(),
+  correlationId: z.string().optional(),
+  requestId: z.string().optional(),
+  userId: z.string().optional(),
+  sessionId: z.string().optional(),
+  method: z.string().optional(),
+  route: z.string().optional(),
+  statusCode: z.number().int().optional(),
+  success: z.boolean().optional(),
+  payload: z.record(z.string(), z.unknown()).nullish(),
+  metadata: z.record(z.string(), z.unknown()).nullish(),
+});
 
-interface AuditQueueMessage {
-  readonly action: string;
-  readonly entity: string;
-  readonly entityId: string;
-  readonly actor: string;
-  readonly eventId?: string;
-  readonly eventType?: string;
-  readonly correlationId?: string;
-  readonly requestId?: string;
-  readonly userId?: string;
-  readonly sessionId?: string;
-  readonly method?: string;
-  readonly route?: string;
-  readonly statusCode?: number;
-  readonly success?: boolean;
-  readonly payload?: Record<string, unknown> | null;
-  readonly metadata?: Record<string, unknown> | null;
-  readonly occurredAt?: string;
-}
-
-const toInteger = (value: string | undefined, fallback: number): number => {
-  if (!value) {
-    return fallback;
-  }
-  const parsed = Number.parseInt(value, 10);
-  return Number.isNaN(parsed) ? fallback : parsed;
-};
+const TRANSIENT_MONGO_ERRORS = new Set([
+  'MongoNetworkError',
+  'MongoNetworkTimeoutError',
+  'MongoServerSelectionError',
+  'MongooseServerSelectionError',
+  'MongoOperationTimeoutError',
+]);
 
 @Injectable()
-export class AuditEventsConsumer {
+export class AuditEventsConsumer implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(AuditEventsConsumer.name);
-  private readonly sourceQueue: string;
-  private readonly deadLetterQueue: string;
-  private readonly maxAttempts: number;
+  private worker?: Worker;
 
   constructor(
     private readonly writer: AuditWriterService,
-    private readonly messaging: MessagingService,
-    appConfigService: AppConfigService,
-  ) {
-    this.sourceQueue = appConfigService.messaging.auditQueue;
-    this.deadLetterQueue = appConfigService.messaging.deadLetterQueue;
-    this.maxAttempts = toInteger(
-      process.env.RABBITMQ_AUDIT_MAX_ATTEMPTS,
-      AUDIT_MAX_DELIVERY_ATTEMPTS,
+    private readonly config: ConfigService,
+  ) {}
+
+  onModuleInit(): void {
+    const redis = this.config.getOrThrow<RedisConfig>('redis');
+    const messaging = this.config.getOrThrow<MessagingConfig>('messaging');
+    this.worker = new Worker(
+      messaging.auditQueue,
+      (job: Job<unknown>) => this.process(job),
+      {
+        connection: {
+          host: redis.host,
+          port: redis.port,
+          maxRetriesPerRequest: null,
+        },
+        concurrency: messaging.workerConcurrency,
+      },
+    );
+    this.worker.on('error', () =>
+      this.logger.error('Audit worker Redis connection failed'),
+    );
+    this.worker.on('failed', (job) =>
+      this.logger.warn(
+        `Audit job ${job?.id ?? 'unknown'} failed; retained for retry or DLQ inspection`,
+      ),
     );
   }
 
-  // NACK (without requeue) dead-letters a failed message to the retry queue;
-  // the queue arguments route it back here after the configured delay.
-  @RabbitSubscribe({
-    exchange: process.env.RABBITMQ_EXCHANGE ?? 'fleetcore.events',
-    routingKey: AUDIT_ROUTING_KEY,
-    queue: process.env.RABBITMQ_AUDIT_QUEUE ?? 'fleetcore.audit',
-    errorBehavior: MessageHandlerErrorBehavior.NACK,
-    queueOptions: {
-      durable: true,
-      deadLetterExchange: '',
-      deadLetterRoutingKey:
-        process.env.RABBITMQ_RETRY_QUEUE ?? 'fleetcore.retry',
-    },
-  })
-  async handleAuditEvent(message: AuditQueueMessage, amqpMsg?: AmqpEnvelope) {
-    const attempts = this.resolveRetries(amqpMsg);
-
+  async process(
+    job: Pick<Job<unknown>, 'data' | 'attemptsMade'>,
+  ): Promise<void> {
+    const parsed = auditMessageSchema.safeParse(job.data);
+    if (!parsed.success) {
+      throw new UnrecoverableError('Invalid audit message');
+    }
     try {
       await this.writer.persist(
+        { ...parsed.data, occurredAt: new Date(parsed.data.occurredAt) },
         {
-          ...message,
-          payload: message.payload ?? undefined,
-          metadata: message.metadata ?? undefined,
-          occurredAt: message.occurredAt
-            ? new Date(message.occurredAt)
-            : new Date(),
-        },
-        {
-          sourceQueue: this.sourceQueue,
-          retries: attempts,
+          sourceQueue:
+            this.config.get<MessagingConfig>('messaging')?.auditQueue,
+          retries: job.attemptsMade,
         },
       );
     } catch (error) {
-      await this.handlePersistFailure(message, attempts, error);
+      if (
+        (error instanceof Error && TRANSIENT_MONGO_ERRORS.has(error.name)) ||
+        (error instanceof mongo.MongoError &&
+          error.hasErrorLabel('RetryableWriteError'))
+      ) {
+        throw error;
+      }
+      throw new UnrecoverableError('Permanent audit persistence failure');
     }
   }
-
-  /**
-   * Decide what to do when persistence fails. Below the attempt limit the
-   * error is rethrown so the broker dead-letters the message into the delayed
-   * retry loop. Once the limit is reached the message is parked in the
-   * dead-letter queue and acknowledged so it stops cycling.
-   */
-  private async handlePersistFailure(
-    message: AuditQueueMessage,
-    attempts: number,
-    error: unknown,
-  ): Promise<void> {
-    if (attempts >= this.maxAttempts) {
-      this.logger.error(
-        `Parking audit event for entity ${message.entity} in dead-letter queue after ${attempts} attempts`,
-        error as Error,
-      );
-      await this.messaging.sendToQueue(
-        this.deadLetterQueue,
-        message as unknown as Record<string, unknown>,
-      );
-      return;
-    }
-
-    this.logger.warn(
-      `Failed to persist audit event for entity ${message.entity} (attempt ${attempts + 1}/${this.maxAttempts}); scheduling retry`,
-    );
-    throw error;
-  }
-
-  private resolveRetries(amqpMsg?: AmqpEnvelope): number {
-    const deaths = amqpMsg?.properties?.headers?.['x-death'];
-    if (Array.isArray(deaths) && deaths.length > 0) {
-      const count = (deaths[0] as { count?: number }).count;
-      return typeof count === 'number' ? count : 0;
-    }
-    return 0;
+  async onModuleDestroy(): Promise<void> {
+    await this.worker?.close();
   }
 }

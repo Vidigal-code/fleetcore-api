@@ -42,9 +42,7 @@ const TRIGGER_CLASSES = cn(
   'relative flex cursor-pointer items-center justify-between gap-3 pr-12 text-left disabled:cursor-not-allowed disabled:opacity-60',
 );
 
-// O painel e renderizado via portal (document.body) com posicao fixa, escapando
-// de qualquer stacking context / overflow dos cards pais. zIndex alto garante
-// que o dropdown nunca fique atras de outro container.
+// O portal permanece no dialog ativo quando o campo faz parte de um modal.
 const PANEL_CLASSES =
   'fixed z-[1000] overflow-auto rounded-2xl border border-border/60 bg-surface/95 p-1.5 shadow-elevated backdrop-blur-xl';
 
@@ -183,7 +181,10 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(
         }
       };
       const handleKeyDown = (event: KeyboardEvent) => {
-        if (event.key === 'Escape') close();
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          close();
+        }
       };
       document.addEventListener('mousedown', handlePointerDown);
       document.addEventListener('keydown', handleKeyDown);
@@ -198,7 +199,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(
       const selectedIndex = options.findIndex(
         (option) => String(option.value) === currentValue,
       );
-      setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
+      setActiveIndex(Math.max(selectedIndex, 0));
       setIsOpen(true);
     };
 
@@ -351,7 +352,7 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(
                     })
                   )}
                 </ul>,
-                document.body,
+                triggerRef.current?.closest('dialog') ?? document.body,
               )
             : null}
         </div>
@@ -360,9 +361,8 @@ export const SelectField = forwardRef<HTMLSelectElement, SelectFieldProps>(
           <span className="text-xs font-semibold text-danger" role="alert">
             {error}
           </span>
-        ) : hint ? (
-          <span className="text-xs text-muted">{hint}</span>
         ) : null}
+        {!error && hint ? <span className="text-xs text-muted">{hint}</span> : null}
       </div>
     );
   },

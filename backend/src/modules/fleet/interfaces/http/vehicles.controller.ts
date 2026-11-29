@@ -87,16 +87,8 @@ export class VehiclesController {
   @ApiParam(VEHICLE_ID_PARAM)
   @ApiOk('Veículo atualizado.', 'Vehicle updated.')
   @ApiResourceNotFound('Veículo', 'Vehicle')
-  async update(
-    @Param('id') id: string,
-    @Body() dto: UpdateVehicleDto,
-    @CurrentUser() user: JwtPayload,
-  ) {
-    const vehicle = await this.vehiclesService.update(
-      id,
-      dto,
-      resolveActor(user),
-    );
+  async update(@Param('id') id: string, @Body() dto: UpdateVehicleDto) {
+    const vehicle = await this.vehiclesService.update(id, dto);
     return toVehicleResponse(vehicle);
   }
 
@@ -106,7 +98,7 @@ export class VehiclesController {
   @ApiParam(VEHICLE_ID_PARAM)
   @ApiOk('Veículo removido.', 'Vehicle removed.')
   @ApiResourceNotFound('Veículo', 'Vehicle')
-  remove(@Param('id') id: string, @CurrentUser() user: JwtPayload) {
-    return this.vehiclesService.remove(id, resolveActor(user));
+  remove(@Param('id') id: string) {
+    return this.vehiclesService.remove(id);
   }
 }

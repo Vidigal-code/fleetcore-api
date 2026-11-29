@@ -10,7 +10,6 @@ export const updateProfileSchema = z.object({
     .min(3, 'Informe pelo menos 3 caracteres')
     .max(50, 'Máximo de 50 caracteres'),
   email: z
-    .string()
     .email('Informe um e-mail válido')
     .optional()
     .or(z.literal('').transform(() => undefined)),

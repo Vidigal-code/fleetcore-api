@@ -58,7 +58,7 @@ export class RepositoryCacheService {
       return `${namespace}:${key}`;
     }
 
-    const hash = createHash('sha1')
+    const hash = createHash('sha256')
       .update(JSON.stringify(key, repositoryCacheReplacer, 2))
       .digest('hex');
     return `${namespace}:${hash}`;

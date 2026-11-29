@@ -1,4 +1,4 @@
-import { Transform, plainToInstance } from 'class-transformer';
+import { plainToInstance } from 'class-transformer';
 import {
   IsEnum,
   IsInt,
@@ -6,6 +6,7 @@ import {
   IsPositive,
   IsString,
   Matches,
+  MinLength,
   validateSync,
 } from 'class-validator';
 
@@ -19,222 +20,54 @@ class EnvironmentVariables {
   @IsEnum(Environment)
   NODE_ENV: Environment = Environment.Development;
 
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') {
-      return 3000;
-    }
-    if (typeof value === 'number') {
-      return value;
-    }
-    const match = `${value}`.match(/\d+/);
-    if (!match) {
-      return 3000;
-    }
-    const parsed = Number.parseInt(match[0], 10);
-    return Number.isNaN(parsed) ? 3000 : parsed;
-  })
   @IsInt()
   @IsPositive()
-  HTTP_PORT = 3000;
+  HTTP_PORT: number = 3000;
 
+  @IsOptional()
   @IsInt()
   @IsPositive()
-  @IsOptional()
   FRONTEND_PORT?: number;
 
-  @Transform(({ value, obj }) => {
-    if (typeof value === 'string' && value.length > 0) {
-      return value;
-    }
-    const source = obj as Record<string, unknown>;
-    const candidates = [source.SQLSERVER_SERVER, source.DB_HOST];
-    for (const candidate of candidates) {
-      if (typeof candidate === 'string' && candidate.length > 0) {
-        return candidate;
-      }
-    }
-    return 'sqlserver';
-  })
   @IsString()
-  SQLSERVER_HOST!: string;
+  SQLSERVER_HOST = 'sqlserver';
 
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') {
-      return 1433;
-    }
-    if (typeof value === 'number') {
-      return value;
-    }
-    const match = `${value}`.match(/\d+/);
-    if (!match) {
-      return 1433;
-    }
-    const parsed = Number.parseInt(match[0], 10);
-    return Number.isNaN(parsed) ? 1433 : parsed;
-  })
-  @IsInt()
-  SQLSERVER_PORT!: number;
-
-  @Transform(({ value, obj }) => {
-    if (typeof value === 'string' && value.length > 0) {
-      return value;
-    }
-    const source = obj as Record<string, unknown>;
-    const saUser = source.SA_USER;
-    if (typeof saUser === 'string' && saUser.length > 0) {
-      return saUser;
-    }
-    return 'sa';
-  })
-  @IsString()
-  SQLSERVER_USER!: string;
-
-  @Transform(({ value, obj }) => {
-    if (typeof value === 'string' && value.length > 0) {
-      return value;
-    }
-    const source = obj as Record<string, unknown>;
-    const saPassword = source.SA_PASSWORD;
-    if (typeof saPassword === 'string' && saPassword.length > 0) {
-      return saPassword;
-    }
-    return 'YourStrong@Passw0rd';
-  })
-  @IsString()
-  SQLSERVER_PASSWORD!: string;
-
-  @Transform(({ value }) => {
-    if (typeof value === 'string' && value.length > 0) {
-      return value;
-    }
-    return 'YourStrong@Passw0rd';
-  })
-  @IsString()
-  SQLSERVER_PASSWORD_FALLBACK!: string;
-
-  @IsOptional()
-  @IsString()
-  SQLSERVER_LEGACY_PASSWORD?: string;
-
-  @Transform(({ value, obj }) => {
-    if (typeof value === 'string' && value.length > 0) {
-      return value;
-    }
-    const source = obj as Record<string, unknown>;
-    const candidates = [source.SQLSERVER_DATABASE, source.DB_NAME];
-    for (const candidate of candidates) {
-      if (typeof candidate === 'string' && candidate.length > 0) {
-        return candidate;
-      }
-    }
-    return 'fleetcore';
-  })
-  @IsString()
-  SQLSERVER_DB!: string;
-
-  @IsString()
-  REDIS_HOST!: string;
-
-  @IsInt()
-  REDIS_PORT!: number;
-
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') {
-      return 60;
-    }
-    if (typeof value === 'number') {
-      return value;
-    }
-    const match = `${value}`.match(/\d+/);
-    if (!match) {
-      return 60;
-    }
-    const parsed = Number.parseInt(match[0], 10);
-    return Number.isNaN(parsed) ? 60 : parsed;
-  })
   @IsInt()
   @IsPositive()
-  REDIS_TTL_SECONDS = 60;
+  SQLSERVER_PORT: number = 1433;
 
   @IsString()
+  SQLSERVER_USER = 'sa';
+
+  @IsString()
+  @MinLength(1)
+  SQLSERVER_PASSWORD!: string;
+
+  @IsString()
+  SQLSERVER_DB = 'fleetcore';
+
+  @IsString()
+  REDIS_HOST = 'redis';
+
+  @IsInt()
+  @IsPositive()
+  REDIS_PORT: number = 6379;
+
+  @IsInt()
+  @IsPositive()
+  REDIS_TTL_SECONDS: number = 60;
+
+  @IsString()
+  @MinLength(32)
   JWT_SECRET!: string;
 
   @IsString()
-  @Matches(/^[0-9]+(s|m|h|d)$/)
-  JWT_EXPIRES_IN!: string;
-
-  @IsString()
-  MONGO_URI!: string;
-
-  @IsString()
-  RABBITMQ_URI!: string;
-
-  @IsString()
-  RABBITMQ_EXCHANGE = 'fleetcore.events';
-
-  @IsString()
-  RABBITMQ_QUEUE = 'fleetcore.vehicles';
+  @Matches(/^\d+[smhd]$/)
+  JWT_EXPIRES_IN = '3600s';
 
   @IsOptional()
   @IsString()
   ADMIN_NICKNAME?: string;
-
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') {
-      return undefined;
-    }
-    if (typeof value === 'number') {
-      return value;
-    }
-    const match = `${value}`.match(/\d+/);
-    if (!match) {
-      return undefined;
-    }
-    const parsed = Number.parseInt(match[0], 10);
-    return Number.isNaN(parsed) ? undefined : parsed;
-  })
-  @IsOptional()
-  @IsInt()
-  @IsPositive()
-  RABBITMQ_CONNECT_TIMEOUT_MS?: number;
-
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') {
-      return undefined;
-    }
-    if (typeof value === 'number') {
-      return value;
-    }
-    const match = `${value}`.match(/\d+/);
-    if (!match) {
-      return undefined;
-    }
-    const parsed = Number.parseInt(match[0], 10);
-    return Number.isNaN(parsed) ? undefined : parsed;
-  })
-  @IsOptional()
-  @IsInt()
-  @IsPositive()
-  RABBITMQ_RECONNECT_SECONDS?: number;
-
-  @Transform(({ value }) => {
-    if (value === undefined || value === null || value === '') {
-      return undefined;
-    }
-    if (typeof value === 'number') {
-      return value;
-    }
-    const match = `${value}`.match(/\d+/);
-    if (!match) {
-      return undefined;
-    }
-    const parsed = Number.parseInt(match[0], 10);
-    return Number.isNaN(parsed) ? undefined : parsed;
-  })
-  @IsOptional()
-  @IsInt()
-  @IsPositive()
-  RABBITMQ_HEARTBEAT_SECONDS?: number;
 
   @IsOptional()
   @IsString()
@@ -244,12 +77,13 @@ class EnvironmentVariables {
   @IsString()
   ADMIN_NAME?: string;
 
-  @IsOptional()
   @IsString()
-  ADMIN_PASSWORD?: string;
+  @MinLength(12)
+  ADMIN_PASSWORD!: string;
 
   @IsOptional()
   @IsInt()
+  @IsPositive()
   AUTH_SESSION_TTL_SECONDS?: number;
 
   @IsOptional()
@@ -264,23 +98,6 @@ class EnvironmentVariables {
   @IsInt()
   @IsPositive()
   REDIS_LOCK_TTL?: number;
-
-  @IsOptional()
-  @IsInt()
-  @IsPositive()
-  WORKER_CONCURRENCY?: number;
-
-  @IsOptional()
-  @IsString()
-  RABBITMQ_AUDIT_QUEUE?: string;
-
-  @IsOptional()
-  @IsString()
-  RABBITMQ_RETRY_QUEUE?: string;
-
-  @IsOptional()
-  @IsString()
-  RABBITMQ_DLQ?: string;
 
   @IsOptional()
   @IsString()
@@ -305,31 +122,19 @@ class EnvironmentVariables {
   @IsInt()
   @IsPositive()
   RATE_LIMIT_AUTH_WINDOW_SECONDS?: number;
-
-  @IsOptional()
-  @IsInt()
-  @IsPositive()
-  RETRY_MAX_ATTEMPTS?: number;
-
-  @IsOptional()
-  @IsInt()
-  @IsPositive()
-  RETRY_INITIAL_DELAY?: number;
 }
 
-export const validateEnvironment = (config: Record<string, unknown>) => {
+export function validateEnvironment(
+  config: Record<string, unknown>,
+): EnvironmentVariables {
   const validated = plainToInstance(EnvironmentVariables, config, {
     enableImplicitConversion: true,
   });
-  const errors = validateSync(validated, {
-    skipMissingProperties: false,
-  });
+  const errors = validateSync(validated, { skipMissingProperties: false });
   if (errors.length > 0) {
     throw new Error(
-      `Environment validation error: ${errors
-        .map((err) => Object.values(err.constraints ?? {}).join(', '))
-        .join('; ')}`,
+      `Environment validation error: ${errors.map((error) => Object.values<string>(error.constraints ?? {}).join(', ')).join('; ')}`,
     );
   }
   return validated;
-};
+}

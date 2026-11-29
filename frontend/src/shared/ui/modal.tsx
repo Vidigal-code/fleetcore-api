@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
@@ -25,12 +25,6 @@ const SIZE_CLASS: Record<ModalSize, string> = {
   lg: 'sm:max-w-2xl',
 };
 
-/**
- * Modal global e responsivo. Renderiza em portal (document.body) com posicao
- * fixa, escapando de qualquer stacking context. Em telas pequenas ocupa a
- * largura toda (bottom sheet, conteudo empilhado); em telas maiores vira um
- * dialog centralizado. Fecha no Escape, no backdrop e trava o scroll do body.
- */
 export const Modal = ({
   open,
   onClose,
@@ -41,36 +35,43 @@ export const Modal = ({
   size = 'md',
   closeOnBackdrop = true,
 }: ModalProps) => {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const descriptionId = useId();
+
   useEffect(() => {
-    if (!open) return;
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', handleKey);
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
+    const previousFocus = document.activeElement;
+    dialog.showModal();
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => {
-      document.removeEventListener('keydown', handleKey);
+      dialog.close();
       document.body.style.overflow = previousOverflow;
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
     };
-  }, [open, onClose]);
+  }, [open]);
 
   if (!open || typeof document === 'undefined') return null;
 
   return createPortal(
-    <div
-      role="presentation"
-      onMouseDown={(event) => {
-        if (closeOnBackdrop && event.target === event.currentTarget) onClose();
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={title ? titleId : undefined}
+      aria-label={title ? undefined : 'Janela'}
+      aria-describedby={description ? descriptionId : undefined}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
       }}
-      className="fixed inset-0 z-[1000] flex items-end justify-center overflow-y-auto bg-background/70 backdrop-blur-sm sm:items-center sm:p-6"
+      className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none items-end justify-center overflow-y-auto border-0 bg-background/70 p-0 backdrop-blur-sm backdrop:bg-transparent open:flex sm:items-center sm:p-6"
     >
       <div
-        role="dialog"
-        aria-modal="true"
-        onMouseDown={(event) => event.stopPropagation()}
         className={cn(
-          'relative flex w-full max-h-[100dvh] flex-col gap-5 overflow-y-auto border border-border/60 bg-surface/95 p-6 shadow-elevated backdrop-blur-xl',
+          'relative z-10 flex w-full max-h-[100dvh] flex-col gap-5 overflow-y-auto border border-border/60 bg-surface/95 p-6 shadow-elevated backdrop-blur-xl',
           'rounded-t-3xl sm:max-h-[90vh] sm:rounded-3xl',
           SIZE_CLASS[size],
         )}
@@ -87,9 +88,9 @@ export const Modal = ({
         {title || description ? (
           <div className="flex flex-col gap-1 pr-14 text-center sm:text-left">
             {title ? (
-              <h2 className="text-lg font-semibold text-foreground sm:text-xl">{title}</h2>
+              <h2 id={titleId} className="text-lg font-semibold text-foreground sm:text-xl">{title}</h2>
             ) : null}
-            {description ? <p className="text-sm text-muted">{description}</p> : null}
+            {description ? <p id={descriptionId} className="text-sm text-muted">{description}</p> : null}
           </div>
         ) : null}
 
@@ -101,7 +102,15 @@ export const Modal = ({
           </div>
         ) : null}
       </div>
-    </div>,
+      <button
+        type="button"
+        aria-label="Fechar janela"
+        tabIndex={-1}
+        disabled={!closeOnBackdrop}
+        onClick={onClose}
+        className="absolute inset-0 z-0 cursor-default"
+      />
+    </dialog>,
     document.body,
   );
 };

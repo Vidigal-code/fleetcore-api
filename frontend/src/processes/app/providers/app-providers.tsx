@@ -8,6 +8,7 @@ import {
   QueryClientProvider,
 } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
+import { isAxiosError } from 'axios';
 
 import { appConfig } from '@/shared/config/env';
 import { ThemeProvider } from '@/processes/app/providers/theme-provider';
@@ -18,18 +19,28 @@ interface AppProvidersProps {
   children: ReactNode;
 }
 
+const MAX_QUERY_RETRIES = 1;
+const SERVER_ERROR_STATUS = 500;
+const MILLISECONDS_PER_SECOND = 1000;
+
+const shouldRetryQuery = (failureCount: number, error: unknown): boolean => {
+  if (failureCount >= MAX_QUERY_RETRIES || !isAxiosError(error)) return false;
+  if (error.code === 'ERR_CANCELED') return false;
+  return !error.response || error.response.status >= SERVER_ERROR_STATUS;
+};
+
 export const AppProviders = ({ children }: AppProvidersProps) => {
   const queryClient = useMemo(
     () =>
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: appConfig.cacheTtlSeconds * 1000,
+            staleTime: appConfig.cacheTtlSeconds * MILLISECONDS_PER_SECOND,
             refetchOnWindowFocus: false,
-            retry: 1,
+            retry: shouldRetryQuery,
           },
           mutations: {
-            retry: 1,
+            retry: false,
           },
         },
       }),
