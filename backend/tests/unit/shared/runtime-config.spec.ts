@@ -1,4 +1,5 @@
 import appConfig from '../../../src/shared/config/app.config';
+import messagingConfig from '../../../src/shared/config/messaging.config';
 import redisConfig from '../../../src/shared/config/redis.config';
 
 describe('Runtime configuration', () => {
@@ -8,6 +9,11 @@ describe('Runtime configuration', () => {
     delete process.env.REDIS_PORT;
     delete process.env.REDIS_TTL_SECONDS;
     delete process.env.REDIS_LOCK_TTL;
+    delete process.env.AUDIT_QUEUE_NAME;
+    delete process.env.AUDIT_MAX_ATTEMPTS;
+    delete process.env.AUDIT_RETRY_DELAY_MS;
+    delete process.env.WORKER_CONCURRENCY;
+    delete process.env.AUDIT_COMPLETED_RETENTION;
   });
 
   afterEach(() => {
@@ -42,4 +48,41 @@ describe('Runtime configuration', () => {
       lockTtlSeconds: 45,
     });
   });
+
+  it('uses bounded retry and worker defaults when queue settings are absent', () => {
+    expect(messagingConfig()).toEqual({
+      auditQueue: 'fleetcore.audit',
+      maxAttempts: 5,
+      retryDelayMs: 1000,
+      workerConcurrency: 2,
+      completedRetention: 1000,
+    });
+  });
+
+  it('reads queue, retry, concurrency and retention settings from the environment', () => {
+    process.env.AUDIT_QUEUE_NAME = 'fleetcore.audit.test';
+    process.env.AUDIT_MAX_ATTEMPTS = '3';
+    process.env.AUDIT_RETRY_DELAY_MS = '250';
+    process.env.WORKER_CONCURRENCY = '4';
+    process.env.AUDIT_COMPLETED_RETENTION = '200';
+
+    expect(messagingConfig()).toEqual({
+      auditQueue: 'fleetcore.audit.test',
+      maxAttempts: 3,
+      retryDelayMs: 250,
+      workerConcurrency: 4,
+      completedRetention: 200,
+    });
+  });
+
+  it.each(['0', '1.5', '9007199254740992'])(
+    'rejects invalid attempt limit %s at startup',
+    (maxAttempts) => {
+      process.env.AUDIT_MAX_ATTEMPTS = maxAttempts;
+
+      expect(() => messagingConfig()).toThrow(
+        'AUDIT_MAX_ATTEMPTS must be a positive integer',
+      );
+    },
+  );
 });

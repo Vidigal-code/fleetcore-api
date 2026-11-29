@@ -92,10 +92,12 @@ Nomes extraídos apenas dos arquivos de exemplo e das referências a variáveis 
 
 ## SonarQube
 
-A análise usa `sonar-project.properties` na raiz e inclui fontes, scripts, Docker, configurações e testes. Dependências, artefatos gerados e arquivos privados de ambiente são excluídos. Gere os relatórios LCOV antes do scanner:
+A análise usa `sonar-project.properties` na raiz e inclui fontes, scripts, Docker, configurações e testes. Dependências, artefatos gerados e arquivos privados de ambiente são excluídos. Na raiz do repositório, gere os relatórios LCOV antes do scanner:
+
+`test:cov:all` reúne testes unitários, HTTP e integrações Redis/SQLite em um único LCOV do backend. Exige Redis de teste em localhost:6379, ou no endereço definido por `REDIS_HOST` e `REDIS_PORT`. Os comandos individuais `test`, `test:e2e` e `test:queue` continuam úteis para diagnóstico; executá-los separadamente sem cobertura não acrescenta seus resultados ao LCOV.
 
 ```sh
-npm --prefix backend run test:cov -- --runInBand
+npm --prefix backend run test:cov:all
 npm --prefix frontend test -- --runInBand --coverage
 npx --yes --package=@sonar/scan@5.1.0 sonar-scanner-npm "-Dsonar.qualitygate.wait=true"
 ```

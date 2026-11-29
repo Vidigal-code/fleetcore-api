@@ -30,17 +30,16 @@ jobs:
           cache: npm
           cache-dependency-path: ${{ matrix.project }}/package-lock.json
       - run: npm ci
+      - run: npm run test:cov:all
+        if: matrix.project == 'backend'
       - run: npm test -- --runInBand --coverage
+        if: matrix.project == 'frontend'
       - run: npm run build
       - run: npx tsc --noEmit
       - run: npx eslint "{src,tests}/**/*.ts"
         if: matrix.project == 'backend'
       - run: npm run lint
         if: matrix.project == 'frontend'
-      - run: npm run test:e2e -- --runInBand
-        if: matrix.project == 'backend'
-      - run: npm run test:queue
-        if: matrix.project == 'backend'
       - run: npx playwright install --with-deps chromium
         if: matrix.project == 'frontend'
       - run: npm run test:e2e

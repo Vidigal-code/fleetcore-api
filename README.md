@@ -63,9 +63,13 @@ Testes com infraestrutura real exigem serviços disponíveis. Consulte os script
 
 ### SonarQube
 
-`sonar-project.properties` define fleetcore-api e inclui fontes, scripts, Docker e configurações do repositório, com testes separados e LCOV dos dois aplicativos. Dependências, artefatos de build, arquivos privados de ambiente e clientes gerados ficam fora da análise. Gere cobertura e execute o scanner com SONAR_HOST_URL e SONAR_TOKEN no ambiente:
+`sonar-project.properties` define fleetcore-api e inclui fontes, scripts, Docker e configurações do repositório, com testes separados e LCOV dos dois aplicativos. Dependências, artefatos de build, arquivos privados de ambiente e clientes gerados ficam fora da análise. Na raiz do repositório, gere cobertura e execute o scanner com SONAR_HOST_URL e SONAR_TOKEN no ambiente:
+
+`test:cov:all` reúne testes unitários, HTTP e integrações Redis/SQLite em um único LCOV do backend. Exige Redis de teste em localhost:6379, ou no endereço definido por `REDIS_HOST` e `REDIS_PORT`. Os comandos individuais continuam úteis para diagnóstico; executá-los separadamente sem cobertura não acrescenta seus resultados ao LCOV.
 
 ```sh
+npm --prefix backend run test:cov:all
+npm --prefix frontend test -- --runInBand --coverage
 npx --yes --package=@sonar/scan@5.1.0 sonar-scanner-npm "-Dsonar.qualitygate.wait=true"
 ```
 
@@ -140,9 +144,13 @@ Tests against real infrastructure require available services. See the manifest s
 
 ### SonarQube
 
-`sonar-project.properties` defines fleetcore-api and includes repository source files, scripts, Docker files, and configuration, with separate tests and LCOV reports for both applications. Dependencies, build artifacts, private environment files, and generated clients are excluded from analysis. Generate coverage and run the scanner with SONAR_HOST_URL and SONAR_TOKEN in the environment:
+`sonar-project.properties` defines fleetcore-api and includes repository source files, scripts, Docker files, and configuration, with separate tests and LCOV reports for both applications. Dependencies, build artifacts, private environment files, and generated clients are excluded from analysis. From the repository root, generate coverage and run the scanner with SONAR_HOST_URL and SONAR_TOKEN in the environment:
+
+`test:cov:all` combines unit tests, HTTP tests, and Redis/SQLite integration tests in one backend LCOV report. It requires a test Redis instance at localhost:6379, or at the address set by `REDIS_HOST` and `REDIS_PORT`. Individual commands remain useful for diagnostics; running them separately without coverage does not add their results to LCOV.
 
 ```sh
+npm --prefix backend run test:cov:all
+npm --prefix frontend test -- --runInBand --coverage
 npx --yes --package=@sonar/scan@5.1.0 sonar-scanner-npm "-Dsonar.qualitygate.wait=true"
 ```
 
