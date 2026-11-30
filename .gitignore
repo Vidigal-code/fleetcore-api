@@ -31,8 +31,3 @@ frontend/test-results/
 
 # docker
 *.pid
-
-
-
-# analysis artifacts
-.scannerwork/

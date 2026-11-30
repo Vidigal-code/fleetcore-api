@@ -21,7 +21,7 @@ Gestão de frota com marcas, modelos, veículos, usuários, sessão e auditoria.
 
 ### Limites explícitos
 
-O bônus de mensageria usa RabbitMQ, além de MongoDB, marcas/usuários relacionados e Docker multistage. O middleware cobre recibos e resultados HTTP, incluindo falhas de parsing, CORS, autenticação e desconexões, com os limites de entrega descritos nesta documentação. Testes cobrem os cenários especificados; não representam prova de todos os estados possíveis. Execute as suítes e o Quality Gate completo conforme README.
+O bônus de mensageria usa RabbitMQ, além de MongoDB, marcas/usuários relacionados e Docker multistage. O middleware cobre recibos e resultados HTTP, incluindo falhas de parsing, CORS, autenticação e desconexões, com os limites de entrega descritos nesta documentação. Testes cobrem os cenários especificados; não representam prova de todos os estados possíveis. Execute testes, lint, typecheck e build conforme README.
 
 ## Fluxo e casos de falha
 

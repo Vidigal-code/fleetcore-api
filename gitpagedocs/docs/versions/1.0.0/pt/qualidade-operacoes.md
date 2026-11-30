@@ -103,19 +103,14 @@ Nomes extraídos apenas dos arquivos de exemplo e das referências a variáveis 
 | `SQL_TEST_PORT`                    | [backend/tests/integration/author-migration.int-spec.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/tests/integration/author-migration.int-spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `WORKER_CONCURRENCY`               | [backend/src/shared/config/messaging.config.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/shared/config/messaging.config.ts), [backend/tests/unit/shared/runtime-config.spec.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/tests/unit/shared/runtime-config.spec.ts), [envexample.txt](https://github.com/Vidigal-code/fleetcore-api/blob/main/envexample.txt)                                                                                                                                                                 |
 
-## SonarQube
-
-A análise usa `sonar-project.properties` na raiz e inclui fontes, scripts, Docker, configurações e testes. Dependências, artefatos gerados e arquivos privados de ambiente são excluídos. Na raiz do repositório, gere os relatórios LCOV antes do scanner:
+## Cobertura de testes
 
 `test:cov:all` reúne testes unitários, HTTP e integrações em um LCOV do backend. Exige Redis (`REDIS_HOST`/`REDIS_PORT`), RabbitMQ (`RABBITMQ_URL`) e MongoDB (`AUDIT_MONGO_URI`) de teste. Os testes locais de persistência usam better-sqlite3; valide migrations e transações também no SQL Server. Comandos individuais continuam úteis para diagnóstico; execuções sem cobertura não acrescentam resultados ao LCOV.
 
 ```sh
 npm --prefix backend run test:cov:all
 npm --prefix frontend test -- --runInBand --coverage
-npx --yes --package=@sonar/scan@5.1.0 sonar-scanner-npm "-Dsonar.qualitygate.wait=true"
 ```
-
-Configure `SONAR_HOST_URL` e `SONAR_TOKEN` no ambiente, sem versionar o token. Verifique as ocorrências e o Quality Gate da análise completa; snippets isolados não substituem essa verificação. O servidor local não é acessível pelos runners hospedados no GitHub.
 
 ## Arquivos relacionados
 

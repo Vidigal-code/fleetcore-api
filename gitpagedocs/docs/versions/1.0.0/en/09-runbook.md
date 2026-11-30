@@ -123,7 +123,7 @@ A confirmed receipt makes every admitted request traceable, including 400, 401, 
 
 Copy `envexample.txt` to `.env` and configure `SQLSERVER_PASSWORD`, `JWT_SECRET`, `ADMIN_PASSWORD` and `RABBITMQ_PASSWORD`. Compose builds `RABBITMQ_URL`; outside Compose, set the URL with broker credentials and use localhost for SQL/Redis/RabbitMQ/Mongo. Seed user: `aivacol`, with the configured password. `NEXT_PUBLIC_API_URL` must be browser reachable; public variables are set at build time and contain no secrets.
 
-Run tests, lint, typecheck and builds from the README. SonarQube uses `sonar-project.properties` and LCOV; snippet analysis does not establish a full Quality Gate pass.
+Run tests, lint, typecheck and builds from the README.
 
 ## SQL Server test integration
 

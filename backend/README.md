@@ -7,7 +7,7 @@
 
 Node.js >=22.13.0, TypeScript, NestJS 11, TypeORM 1.1.3, driver mssql 12.8.3, SQL Server, Redis, RabbitMQ 4.4.1 e MongoDB. Frontend Next.js 16/React 19, TanStack Query e Redux. Módulos separam domínio, aplicação, persistência e HTTP; o worker de auditoria executa em processo separado. Testes de persistência locais usam better-sqlite3; a integração real também exige SQL Server.
 
-Consulte o [README principal](../README.md) para execução, configuração, migrations, seeds, testes e SonarQube.
+Consulte o [README principal](../README.md) para execução, configuração, migrations, seeds e testes.
 
 Antes de executar o handler, o middleware publica `phase: received`, `revision: 0` em uma fila quorum durável e aguarda a confirmação do RabbitMQ. Falha de confirmação retorna 503 antes da operação de negócio. Ao concluir ou interromper a conexão HTTP, publica o resultado `completed` ou `aborted`, revisão 1, com o mesmo `eventId`. A API não conecta ao MongoDB. O worker espera os índices e persiste por upsert ordenado antes de confirmar a mensagem; uma revisão antiga nunca sobrescreve a conclusão.
 
@@ -43,7 +43,7 @@ npm --prefix backend run test:cov:all
 
 Node.js >=22.13.0, TypeScript, NestJS 11, TypeORM 1.1.3, mssql 12.8.3, SQL Server, Redis, RabbitMQ 4.4.1 and MongoDB. Frontend: Next.js 16/React 19, TanStack Query and Redux. Modules separate domain, application, persistence and HTTP; the audit worker runs in a separate process. Local persistence tests use better-sqlite3; real integration also requires SQL Server.
 
-See the [main README](../README.md) for execution, configuration, migrations, seeds, tests and SonarQube.
+See the [main README](../README.md) for execution, configuration, migrations, seeds and tests.
 
 Before executing the handler, middleware publishes `phase: received`, `revision: 0` to a durable quorum queue and waits for RabbitMQ confirmation. A confirmation failure returns 503 before the business operation. HTTP completion or connection interruption publishes a `completed` or `aborted` result, revision 1, with the same `eventId`. The API does not connect to MongoDB. The worker waits for indexes and performs an ordered upsert before acknowledging the message; an older revision never overwrites completion.
 

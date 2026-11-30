@@ -21,7 +21,7 @@ Gestión de flota con marcas, modelos, vehículos, usuarios, sesiones y auditor�
 
 ### Límites explícitos
 
-El bonus de mensajería utiliza RabbitMQ, junto con MongoDB, relaciones de marcas/usuarios y Docker multistage. El middleware registra recibos y resultados HTTP, incluidos errores de parsing, CORS, autenticación y desconexiones, con los límites de entrega aquí documentados. Las pruebas cubren escenarios especificados, no todos los estados posibles. Ejecute las suites y el Quality Gate completo según README.
+El bonus de mensajería utiliza RabbitMQ, junto con MongoDB, relaciones de marcas/usuarios y Docker multistage. El middleware registra recibos y resultados HTTP, incluidos errores de parsing, CORS, autenticación y desconexiones, con los límites de entrega aquí documentados. Las pruebas cubren escenarios especificados, no todos los estados posibles. Ejecute pruebas, lint, typecheck y builds según README.
 
 ## Flujo y casos de fallo
 

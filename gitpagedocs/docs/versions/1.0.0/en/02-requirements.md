@@ -21,7 +21,7 @@ Fleet management for brands, models, vehicles, users, sessions and audit. SQL Se
 
 ### Explicit limits
 
-The messaging bonus uses RabbitMQ, alongside MongoDB, related brands/users and multistage Docker builds. Middleware tracks HTTP receipts and outcomes, including parsing, CORS, authentication failures and disconnects, within the delivery limits documented here. Tests cover specified scenarios and do not prove every possible state. Run suites and the full Quality Gate as described in README.
+The messaging bonus uses RabbitMQ, alongside MongoDB, related brands/users and multistage Docker builds. Middleware tracks HTTP receipts and outcomes, including parsing, CORS, authentication failures and disconnects, within the delivery limits documented here. Tests cover specified scenarios and do not prove every possible state. Run tests, lint, typecheck and builds as described in README.
 
 ## Workflow and failure cases
 

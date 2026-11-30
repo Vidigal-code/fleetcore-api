@@ -118,7 +118,7 @@ A confirmação do recibo permite rastrear toda requisição admitida, incluindo
 
 Copie `envexample.txt` para `.env` e configure `SQLSERVER_PASSWORD`, `JWT_SECRET`, `ADMIN_PASSWORD` e `RABBITMQ_PASSWORD`. O Compose monta `RABBITMQ_URL`; fora dele, configure a URL com as credenciais do broker e use localhost nos serviços SQL/Redis/RabbitMQ/Mongo. Seed: `aivacol`, com a senha configurada. `NEXT_PUBLIC_API_URL` deve ser acessível pelo navegador; variáveis públicas são definidas no build e não contêm segredos.
 
-Execute testes, lint, typecheck e build conforme README. SonarQube usa `sonar-project.properties` e LCOV. Análise de snippets não equivale à aprovação do Quality Gate completo.
+Execute testes, lint, typecheck e build conforme README.
 
 ## Integração SQL Server de teste
 

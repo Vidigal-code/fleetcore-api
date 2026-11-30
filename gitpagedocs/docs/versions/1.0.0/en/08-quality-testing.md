@@ -103,19 +103,14 @@ Names are extracted only from example files and environment references in source
 | `SQL_TEST_PORT`                    | [backend/tests/integration/author-migration.int-spec.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/tests/integration/author-migration.int-spec.ts)                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `WORKER_CONCURRENCY`               | [backend/src/shared/config/messaging.config.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/shared/config/messaging.config.ts), [backend/tests/unit/shared/runtime-config.spec.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/tests/unit/shared/runtime-config.spec.ts), [envexample.txt](https://github.com/Vidigal-code/fleetcore-api/blob/main/envexample.txt)                                                                                                                                                                 |
 
-## SonarQube
-
-Analysis uses the root `sonar-project.properties` and includes source files, scripts, Docker, configuration, and tests. Dependencies, generated artifacts, and private environment files are excluded. From the repository root, generate LCOV reports before running the scanner:
+## Test coverage
 
 `test:cov:all` combines unit, HTTP and integration tests in one backend LCOV report. It requires test Redis (`REDIS_HOST`/`REDIS_PORT`), RabbitMQ (`RABBITMQ_URL`) and MongoDB (`AUDIT_MONGO_URI`). Local persistence tests use better-sqlite3; also validate migrations and transactions against SQL Server. Individual commands remain useful for diagnostics; runs without coverage do not add results to LCOV.
 
 ```sh
 npm --prefix backend run test:cov:all
 npm --prefix frontend test -- --runInBand --coverage
-npx --yes --package=@sonar/scan@5.1.0 sonar-scanner-npm "-Dsonar.qualitygate.wait=true"
 ```
-
-Set `SONAR_HOST_URL` and `SONAR_TOKEN` in the environment, keeping the token out of version control. Check issues and the Quality Gate from the full analysis; isolated snippets do not replace this check. GitHub-hosted runners cannot access the local server.
 
 ## Related files
 

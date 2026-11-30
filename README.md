@@ -51,11 +51,11 @@ RepositoryCacheService consulta a geração em `fleet_cache_state` no SQL Server
 
 Senhas preservam espaços e símbolos; a troca revoga a sessão atual. `RATE_LIMIT_*` configura o limite compartilhado por usuário/IP e rota. A API não deduplica requisições por `Idempotency-Key`. O frontend não repete mutations automaticamente; consultas repetem apenas falhas transitórias.
 
-### Testes e SonarQube
+### Testes
 
 `test:cov:all` reúne testes unitários, HTTP e integrações em um LCOV do backend. Exige Redis (`REDIS_HOST`/`REDIS_PORT`), RabbitMQ (`RABBITMQ_URL`) e MongoDB (`AUDIT_MONGO_URI`) de teste. Os testes locais de persistência usam better-sqlite3; valide migrations e transações também no SQL Server. Comandos individuais continuam úteis para diagnóstico; execuções sem cobertura não acrescentam resultados ao LCOV.
 
-Com `SONAR_HOST_URL` e `SONAR_TOKEN` no ambiente, execute na raiz:
+Execute na raiz do projeto:
 
 ```sh
 npm --prefix backend run test:cov:all
@@ -67,10 +67,7 @@ npm --prefix frontend run lint
 npm --prefix frontend run typecheck
 npm --prefix frontend run build
 npm --prefix frontend run test:e2e
-npx --yes --package=@sonar/scan@5.1.0 sonar-scanner-npm "-Dsonar.qualitygate.wait=true"
 ```
-
-O [sonar-project.properties](sonar-project.properties) inclui backend, frontend, scripts, Docker e configuração, separa testes e importa os dois LCOV. Dependências, builds, arquivos privados e clientes gerados ficam excluídos. Snippets individuais não equivalem ao Quality Gate completo. Um servidor localhost não é acessível por runners hospedados no GitHub. Não reduza regras para aprovar a análise.
 
 ### Documentação
 
@@ -142,11 +139,11 @@ RepositoryCacheService reads the generation from SQL Server `fleet_cache_state` 
 
 Passwords preserve spaces and symbols; password changes revoke the current session. `RATE_LIMIT_*` sets the shared budget per user/IP and route. The API does not deduplicate requests by `Idempotency-Key`. The frontend never retries mutations automatically; queries only retry transient failures.
 
-### Tests and SonarQube
+### Tests
 
 `test:cov:all` combines unit, HTTP and integration tests in one backend LCOV report. It requires test Redis (`REDIS_HOST`/`REDIS_PORT`), RabbitMQ (`RABBITMQ_URL`) and MongoDB (`AUDIT_MONGO_URI`). Local persistence tests use better-sqlite3; also validate migrations and transactions against SQL Server. Individual commands remain useful for diagnostics; runs without coverage do not add results to LCOV.
 
-With `SONAR_HOST_URL` and `SONAR_TOKEN` in the environment, run from the repository root:
+Run from the repository root:
 
 ```sh
 npm --prefix backend run test:cov:all
@@ -158,10 +155,7 @@ npm --prefix frontend run lint
 npm --prefix frontend run typecheck
 npm --prefix frontend run build
 npm --prefix frontend run test:e2e
-npx --yes --package=@sonar/scan@5.1.0 sonar-scanner-npm "-Dsonar.qualitygate.wait=true"
 ```
-
-[sonar-project.properties](sonar-project.properties) covers backend, frontend, scripts, Docker and configuration, separates tests and imports both LCOV reports. Dependencies, build artifacts, private files and generated clients are excluded. Individual snippets do not establish a full Quality Gate result. GitHub-hosted runners cannot reach a localhost server. Do not weaken rules to pass analysis.
 
 ### Documentation
 
