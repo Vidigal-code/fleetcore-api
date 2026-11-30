@@ -347,10 +347,10 @@
     },
     "FooterEnabled": true,
     "FooterLinkName": "Repositório",
-    "FooterLinkUrl": "https://github.com/Vidigal-code/fleetcore-api",
+    "FooterLinkUrl": "https://github.com/Vidigal-code/fleetcore-full-stack",
     "FooterDateMode": "browser",
     "FooterDateCustom": "",
-    "ProjectLink": "https://github.com/Vidigal-code/fleetcore-api",
+    "ProjectLink": "https://github.com/Vidigal-code/fleetcore-full-stack",
     "SiteIconPath": "/icon.svg",
     "SiteHeaderName": "Aivacol Fleet Management Docs",
     "RouteguideBrandPositionDefault": "center",
@@ -372,7 +372,7 @@
     "layoutsConfigPath": "",
     "layoutsConfigPathTemplates": "",
     "repositorySearchHome": false,
-    "rendering": "https://Vidigal-code.github.io/fleetcore-api/",
+    "rendering": "https://vidigal-code.github.io/fleetcore-full-stack/",
     "AiChatEnabled": true,
     "docsAccess": {
       "enabled": false,
@@ -736,25 +736,25 @@
       {
         "id": "1.0.0",
         "path": "gitpagedocs/docs/versions/1.0.0/config.json",
-        "ProjectLink": "https://github.com/Vidigal-code/fleetcore-api",
+        "ProjectLink": "https://github.com/Vidigal-code/fleetcore-full-stack",
         "PathConfig": "gitpagedocs/docs/versions/1.0.0/config.json",
         "PreviewProject": "",
         "UpdateDate": "2026-10-29",
         "branch": [
           {
             "name": "main",
-            "url": "https://github.com/Vidigal-code/fleetcore-api/tree/main"
+            "url": "https://github.com/Vidigal-code/fleetcore-full-stack/tree/main"
           }
         ],
         "release": [],
         "commit": [
           {
             "name": "a0b587d48f67",
-            "url": "https://github.com/Vidigal-code/fleetcore-api/commit/a0b587d48f6701f76facddd40828cd47c0c6fbb2"
+            "url": "https://github.com/Vidigal-code/fleetcore-full-stack/commit/a0b587d48f6701f76facddd40828cd47c0c6fbb2"
           }
         ],
         "source-viewer": true,
-        "source-viewer-path": "https://github.com/Vidigal-code/fleetcore-api/tree/main"
+        "source-viewer-path": "https://github.com/Vidigal-code/fleetcore-full-stack/tree/main"
       }
     ]
   },
