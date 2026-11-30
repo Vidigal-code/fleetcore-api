@@ -6,6 +6,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import request from 'supertest';
 import { DataSource } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
+import type { Request, Response, NextFunction } from 'express';
 
 import { VehiclesController } from '../../src/modules/fleet/interfaces/http/vehicles.controller';
 import { VehiclesService } from '../../src/modules/fleet/application/vehicles.service';
@@ -23,6 +24,12 @@ import { ModelTypeOrmRepository } from '../../src/modules/fleet/infrastructure/r
 import { BrandTypeOrmRepository } from '../../src/modules/fleet/infrastructure/repositories/brand.typeorm.repository';
 import { RedisService } from '../../src/shared/cache/redis.service';
 import { RepositoryCacheService } from '../../src/shared/cache/repository-cache.service';
+import {
+  FleetCacheState,
+  FLEET_CACHE_STATE_ID,
+} from '../../src/shared/cache/fleet-cache-state.orm-entity';
+import { UserOrmEntity } from '../../src/modules/users/infrastructure/entities/user.orm-entity';
+import { seedTestActor, TEST_ACTOR_ID } from '../support/test-actor';
 
 describe('VehiclesController (e2e)', () => {
   let app: INestApplication;
@@ -32,10 +39,16 @@ describe('VehiclesController (e2e)', () => {
     const moduleRef = await Test.createTestingModule({
       imports: [
         TypeOrmModule.forRoot({
-          type: 'sqlite',
+          type: 'better-sqlite3',
           database: ':memory:',
           dropSchema: true,
-          entities: [VehicleOrmEntity, ModelOrmEntity, BrandOrmEntity],
+          entities: [
+            UserOrmEntity,
+            VehicleOrmEntity,
+            ModelOrmEntity,
+            BrandOrmEntity,
+            FleetCacheState,
+          ],
           synchronize: true,
         }),
         TypeOrmModule.forFeature([
@@ -83,6 +96,10 @@ describe('VehiclesController (e2e)', () => {
     }).compile();
 
     app = moduleRef.createNestApplication();
+    app.use((req: Request, _res: Response, next: NextFunction) => {
+      req.user = { sub: TEST_ACTOR_ID };
+      next();
+    });
     app.useGlobalPipes(
       new ValidationPipe({
         whitelist: true,
@@ -93,11 +110,15 @@ describe('VehiclesController (e2e)', () => {
     await app.init();
 
     dataSource = moduleRef.get(DataSource);
+    await seedTestActor(dataSource);
+    await dataSource
+      .getRepository(FleetCacheState)
+      .save({ id: FLEET_CACHE_STATE_ID, generation: 'initial' });
     await dataSource.getRepository(ModelOrmEntity).save({
       id: '11111111-1111-4111-8111-111111111111',
       name: 'Integration Model',
       brandId: null,
-      createdBy: 'system',
+      createdBy: TEST_ACTOR_ID,
       createdAt: new Date(),
       updatedAt: new Date(),
     });

@@ -1,16 +1,15 @@
 # Backend Architecture
 
-Fleet management for brands, models, vehicles, users, sessions and audit. The frontend browses/manages records according to permissions. SQL Server stores relational domain data, MongoDB stores audit, while Redis/BullMQ provide caching, operational controls and messaging.
+Fleet management for brands, models, vehicles, users, sessions and audit. SQL Server stores relational data; Redis provides caching, sessions and rate limiting; RabbitMQ 4.4.1 transports audit events to an independent worker that persists them in MongoDB. The frontend manages records according to user permissions.
 
 ## Implemented behavior
-
 
 ```mermaid
 flowchart LR
   UI[Next.js] --> API[NestJS API]
   API --> SQL[SQL Server]
   API --> Cache[Redis]
-  API --> Broker[Redis BullMQ]
+  API --> Broker[RabbitMQ 4.4.1]
   Broker --> Worker[Audit worker]
   Worker --> Mongo[MongoDB]
 ```

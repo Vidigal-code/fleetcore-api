@@ -1,22 +1,16 @@
 import { ConfigService } from '@nestjs/config';
 import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
-import { Worker } from 'bullmq';
+import { MessagingService } from '../../../src/modules/messaging/messaging.service';
 
 import { AuditWriterService } from '../../../src/modules/audit/audit-writer.service';
 import { AuditEventsConsumer } from '../../../src/modules/audit/consumers/audit-events.consumer';
 import { AuditEvent } from '../../../src/modules/audit/schemas/audit-event.schema';
 
-jest.mock('bullmq', () => ({
-  ...jest.requireActual<typeof import('bullmq')>('bullmq'),
-  Worker: jest.fn(() => ({
-    on: jest.fn(),
-    close: jest.fn().mockResolvedValue(undefined),
-  })),
-}));
-
 describe('Audit worker startup', () => {
   it('starts consuming only after Mongo indexes are ready', async () => {
+    const stop = jest.fn().mockResolvedValue(undefined);
+    const consume = jest.fn().mockResolvedValue(stop);
     let finishIndexes!: () => void;
     let startIndexes!: () => void;
     const indexesReady = new Promise<void>((resolve) => {
@@ -29,6 +23,7 @@ describe('Audit worker startup', () => {
       providers: [
         AuditWriterService,
         AuditEventsConsumer,
+        { provide: MessagingService, useValue: { consume } },
         {
           provide: getModelToken(AuditEvent.name),
           useValue: {
@@ -50,14 +45,15 @@ describe('Audit worker startup', () => {
     const initializing = moduleRef.init();
     try {
       await indexesStarted;
-      expect(Worker).not.toHaveBeenCalled();
+      expect(consume).not.toHaveBeenCalled();
       finishIndexes();
       await initializing;
-      expect(Worker).toHaveBeenCalledTimes(1);
+      expect(consume).toHaveBeenCalledTimes(1);
     } finally {
       finishIndexes();
       await initializing;
       await moduleRef.close();
+      expect(stop).toHaveBeenCalledTimes(1);
     }
   });
 });

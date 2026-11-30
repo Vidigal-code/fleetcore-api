@@ -16,11 +16,7 @@ import { UpdateModelDto } from '../dto/update-model.dto';
 import { ModelOrmEntity } from '../infrastructure/entities/model.orm-entity';
 import { VehicleOrmEntity } from '../infrastructure/entities/vehicle.orm-entity';
 import { ModelTypeOrmRepository } from '../infrastructure/repositories/model.typeorm.repository';
-import {
-  BRAND_REPOSITORY,
-  MODEL_REPOSITORY,
-  VEHICLE_CACHE_NAMESPACE,
-} from '../fleet.constants';
+import { BRAND_REPOSITORY, MODEL_REPOSITORY } from '../fleet.constants';
 
 @Injectable()
 export class ModelsService {
@@ -97,11 +93,11 @@ export class ModelsService {
       model.assignBrand(null);
     }
 
-    const updated = await this.unitOfWork.execute((manager) =>
-      this.scopedRepository(manager).save(model),
-    );
-
-    await this.repositoryCache.invalidate(VEHICLE_CACHE_NAMESPACE);
+    const updated = await this.unitOfWork.execute(async (manager) => {
+      const saved = await this.scopedRepository(manager).save(model);
+      await this.repositoryCache.invalidate(manager);
+      return saved;
+    });
 
     return updated;
   }

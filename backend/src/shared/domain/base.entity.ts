@@ -15,6 +15,6 @@ export abstract class AuditableEntity {
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt!: Date;
 
-  @Column({ name: 'created_by', length: 150 })
+  @Column({ name: 'created_by', type: 'uuid' })
   createdBy!: string;
 }

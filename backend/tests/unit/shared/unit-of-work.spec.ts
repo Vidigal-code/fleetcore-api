@@ -4,6 +4,8 @@ import { UnitOfWork } from '../../../src/shared/unit-of-work/unit-of-work';
 import { ModelOrmEntity } from '../../../src/modules/fleet/infrastructure/entities/model.orm-entity';
 import { BrandOrmEntity } from '../../../src/modules/fleet/infrastructure/entities/brand.orm-entity';
 import { VehicleOrmEntity } from '../../../src/modules/fleet/infrastructure/entities/vehicle.orm-entity';
+import { UserOrmEntity } from '../../../src/modules/users/infrastructure/entities/user.orm-entity';
+import { seedTestActor, TEST_ACTOR_ID } from '../../support/test-actor';
 
 describe('UnitOfWork', () => {
   let dataSource: DataSource;
@@ -11,13 +13,19 @@ describe('UnitOfWork', () => {
 
   beforeAll(async () => {
     dataSource = new DataSource({
-      type: 'sqlite',
+      type: 'better-sqlite3',
       database: ':memory:',
       dropSchema: true,
-      entities: [ModelOrmEntity, BrandOrmEntity, VehicleOrmEntity],
+      entities: [
+        UserOrmEntity,
+        ModelOrmEntity,
+        BrandOrmEntity,
+        VehicleOrmEntity,
+      ],
       synchronize: true,
     });
     await dataSource.initialize();
+    await seedTestActor(dataSource);
     unitOfWork = new UnitOfWork(dataSource);
   });
 
@@ -41,7 +49,7 @@ describe('UnitOfWork', () => {
           repository.create({
             name: 'rollback-model',
             brandId: null,
-            createdBy: 'tester',
+            createdBy: TEST_ACTOR_ID,
           }),
         );
 

@@ -91,10 +91,6 @@ class EnvironmentVariables {
   DATABASE_TYPE?: string;
 
   @IsOptional()
-  @IsString()
-  DATABASE_SQLITE_PATH?: string;
-
-  @IsOptional()
   @IsInt()
   @IsPositive()
   REDIS_LOCK_TTL?: number;

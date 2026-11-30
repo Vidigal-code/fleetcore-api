@@ -10,6 +10,8 @@ export class RedisService implements OnModuleDestroy {
     this.client = new Redis({
       host: this.configService.get('redis.host'),
       port: this.configService.get('redis.port'),
+      enableOfflineQueue: false,
+      maxRetriesPerRequest: 0,
     });
   }
 
@@ -34,6 +36,10 @@ export class RedisService implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
+    if (this.client.status !== 'ready') {
+      this.client.disconnect();
+      return;
+    }
     await this.client.quit();
   }
 }

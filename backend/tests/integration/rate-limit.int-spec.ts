@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
 
 import { ConfigService } from '@nestjs/config';
 
@@ -10,7 +11,7 @@ describe('Rate limit Redis integration', () => {
   let service: RateLimitService;
   let scope: string;
 
-  beforeAll(() => {
+  beforeAll(async () => {
     redis = new RedisService(
       new ConfigService({
         redis: {
@@ -19,6 +20,7 @@ describe('Rate limit Redis integration', () => {
         },
       }),
     );
+    await once(redis.getClient(), 'ready');
     service = new RateLimitService(redis);
   });
 

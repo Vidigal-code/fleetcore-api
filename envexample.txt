@@ -26,11 +26,23 @@ AUTH_SESSION_TTL_SECONDS=3600
 # MongoDB (audit trail)
 MONGO_URI=mongodb://mongo:27017/fleetcore
 
-# Redis audit queue (failed jobs are retained as the DLQ)
+# RabbitMQ (Compose builds the connection URL from the user and password)
+RABBITMQ_USER=fleetcore
+# Use a generated URL-safe password: letters, numbers, hyphens and underscores.
+RABBITMQ_PASSWORD=
+RABBITMQ_PORT=5672
+RABBITMQ_MANAGEMENT_PORT=15672
+# For local execution, set amqp://USER:PASSWORD@localhost:5672.
+RABBITMQ_URL=
+RABBITMQ_PUBLISH_TIMEOUT_MS=5000
+RABBITMQ_HEARTBEAT_SECONDS=5
+RABBITMQ_RECONNECT_SECONDS=2
+
+# Audit quorum queue: delayed retries and a durable dead-letter queue
 AUDIT_QUEUE_NAME=fleetcore.audit
 AUDIT_MAX_ATTEMPTS=5
 AUDIT_RETRY_DELAY_MS=1000
-AUDIT_COMPLETED_RETENTION=1000
+AUDIT_RETRY_MAX_DELAY_MS=30000
 WORKER_CONCURRENCY=2
 
 # Security headers and CORS

@@ -1,16 +1,15 @@
 # Arquitectura
 
-Gestión de flota con marcas, modelos, vehículos, usuarios, sesión y auditoría. El frontend consulta/administra según permisos. SQL Server conserva dominio relacional, MongoDB auditoría y Redis/BullMQ caché, controles operativos y mensajería.
+Gestión de flota con marcas, modelos, vehículos, usuarios, sesiones y auditoría. SQL Server conserva los datos relacionales; Redis ofrece caché, sesiones y rate limiting; RabbitMQ 4.4.1 transporta eventos a un worker independiente que los persiste en MongoDB. El frontend administra los registros según los permisos del usuario.
 
 ## Comportamiento implementado
-
 
 ```mermaid
 flowchart LR
   UI[Next.js] --> API[NestJS API]
   API --> SQL[SQL Server]
   API --> Cache[Redis]
-  API --> Broker[Redis BullMQ]
+  API --> Broker[RabbitMQ 4.4.1]
   Broker --> Worker[Audit worker]
   Worker --> Mongo[MongoDB]
 ```

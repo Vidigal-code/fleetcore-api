@@ -22,7 +22,6 @@ import { NotFoundException } from '@nestjs/common';
 import {
   MODEL_REPOSITORY,
   VEHICLE_REPOSITORY,
-  VEHICLE_CACHE_NAMESPACE,
   VEHICLE_DETAIL_CACHE_NAMESPACE,
 } from '../../../src/modules/fleet/fleet.constants';
 
@@ -131,12 +130,7 @@ describe('VehiclesService', () => {
 
     expect(modelRepository.findById).toHaveBeenCalledWith('model-1');
     expect(scopedRepository.save).toHaveBeenCalled();
-    expect(repositoryCache.invalidate).toHaveBeenCalledWith(
-      VEHICLE_CACHE_NAMESPACE,
-    );
-    expect(repositoryCache.invalidate).toHaveBeenCalledWith(
-      VEHICLE_DETAIL_CACHE_NAMESPACE,
-    );
+    expect(repositoryCache.invalidate).toHaveBeenCalledTimes(1);
     expect(result.licensePlate).toBe('ABC1D23');
   });
 

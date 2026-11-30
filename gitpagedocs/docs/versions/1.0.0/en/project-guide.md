@@ -1,6 +1,6 @@
 # fleetcore-api: Project context and workflows
 
-Node.js 22+, TypeScript 5.9, NestJS 11, TypeORM 0.3, SQL Server, Redis/BullMQ and MongoDB. Frontend: Next.js 16/React 19, TanStack Query and Redux. Modules separate domain, application, persistence and HTTP. The audit worker is independent of the API. Vehicle caching is mandatory; unused internal events and generic resilience policies were removed.
+Node.js >=22.13.0, TypeScript, NestJS 11, TypeORM 1.1.3, mssql 12.8.3, SQL Server, Redis, RabbitMQ 4.4.1 and MongoDB. Frontend: Next.js 16/React 19, TanStack Query and Redux. Modules separate domain, application, persistence and HTTP; the audit worker runs in a separate process. Local persistence tests use better-sqlite3; real integration also requires SQL Server.
 
 GitPageDocs **0.0.33** · 1.0.0 · 2026-11-29
 
@@ -8,30 +8,29 @@ GitPageDocs **0.0.33** · 1.0.0 · 2026-11-29
 
 ## Context
 
-Fleet management for brands, models, vehicles, users, sessions and audit. The frontend browses/manages records according to permissions. SQL Server stores relational domain data, MongoDB stores audit, while Redis/BullMQ provide caching, operational controls and messaging.
+Fleet management for brands, models, vehicles, users, sessions and audit. SQL Server stores relational data; Redis provides caching, sessions and rate limiting; RabbitMQ 4.4.1 transports audit events to an independent worker that persists them in MongoDB. The frontend manages records according to user permissions.
 
 ## Stack and architecture
-
 
 ```mermaid
 flowchart LR
   UI[Next.js] --> API[NestJS API]
   API --> SQL[SQL Server]
   API --> Cache[Redis]
-  API --> Broker[Redis BullMQ]
+  API --> Broker[RabbitMQ 4.4.1]
   Broker --> Worker[Audit worker]
   Worker --> Mongo[MongoDB]
 ```
 
 ## End-to-end workflows
 
-1. /api/auth/register requires an admin JWT to create users; /api/auth/login validates credentials and issues a JWT with session context. /api/auth/me reads the profile; update/profile and update/password mutate it; logout invalidates sessionId. JWT signature is not the only validity check: the session is also verified. The source reference links endpoints and permission decorators.
+1. Before executing the handler, middleware publishes `phase: received`, `revision: 0` to a durable quorum queue and waits for RabbitMQ confirmation. A confirmation failure returns 503 before the business operation. HTTP completion or connection interruption publishes a `completed` or `aborted` result, revision 1, with the same `eventId`. The API does not connect to MongoDB. The worker waits for indexes and performs an ordered upsert before acknowledging the message; an older revision never overwrites completion.
 
-2. Brands and models are independent records; a model may have no brand, while every vehicle needs a model. Names, license plates, chassis and renavam have uniqueness rules backed by database constraints for concurrent writes. Deleting a model referenced by vehicles returns 409 and preserves the fleet. Deleting a brand only unlinks its models. PATCH a model with `brandId: null` to remove its brand; omitting the field preserves it. Invalid UUIDs, names longer than 120 characters and fractional years return 400. Years must be integers from 1900 to 2100.
+2. /api/auth/register requires an admin JWT to create users; /api/auth/login validates credentials and issues a JWT with session context. /api/auth/me reads the profile; update/profile and update/password mutate it; logout invalidates sessionId. JWT signature is not the only validity check: the session is also verified. The source reference links endpoints and permission decorators.
 
-3. RepositoryCacheService reads use configurable TTL. After SQL commit, vehicle writes change the list and detail cache generations, so an earlier in-flight read cannot repopulate the current generation. Old entries expire by TTL without SCAN or locks. Brand relationship changes also invalidate affected searches. SQL and Redis do not share a transaction: invalidation can fail after commit; check current state before repeating a write.
+3. Brands and models are independent records; a model may have no brand, while every vehicle needs a model. Names, license plates, chassis and renavam have uniqueness rules backed by database constraints for concurrent writes. Deleting a model referenced by vehicles returns 409 and preserves the fleet. Deleting a brand only unlinks its models. PATCH a model with `brandId: null` to remove its brand; omitting the field preserves it. Invalid UUIDs, names longer than 120 characters and fractional years return 400. Years must be integers from 1900 to 2100.
 
-4. On HTTP response finish, middleware enqueues audit through Redis/BullMQ without blocking the response. The API does not connect to MongoDB. The worker starts consumption after preparing the unique index and awaits an upsert by `eventId` before completing the job. Transient errors receive bounded exponential retries; invalid payloads and permanent errors enter the retained `failed` DLQ. Failure before enqueue may lose the event and is logged; there is no distributed transaction or automatic retry of HTTP writes.
+4. RepositoryCacheService reads the generation from SQL Server `fleet_cache_state` and includes it in Redis list/detail keys. Creating, updating or deleting vehicles and changing brand relationships rotates the generation in the same SQL transaction as the mutation. A generation update failure rolls back the entire operation. Unavailable Redis produces a warning and reads return SQL results; reconnecting cannot restore old entries. `REDIS_TTL_SECONDS` controls expiry. This adds one small SQL read per query and needs no SCAN, locks or Redis invalidation after commit. Cache fallback does not remove the Redis dependency of sessions and rate limiting; those controls may still reject requests while Redis is unavailable.
 
 ## Data, security and limitations
 
@@ -39,7 +38,7 @@ JWT, permissions, sessions and the Redis RateLimitGuard protect business routes.
 
 ## Setup, testing and operations
 
-Copy envexample.txt to .env; Compose starts SQL Server/bootstrap, Redis, Mongo, API, audit-worker and frontend. Both backend processes are needed for async audit. Use generate:openapi/export:schemas/generate:client with a running API; generate:client references localhost:3000/docs-json. Run backend test/test:e2e/build and frontend test/test:e2e/lint/build with harness dependencies. For stale lists check invalidation/TTL; missing audit, worker/Redis/DLQ/Mongo; post-login 401, session/Redis/secret. The proxy example in infra/nginx is separate from Compose and must be adapted to the deployment environment.
+Copy envexample.txt to .env; Compose starts SQL Server/bootstrap, Redis, RabbitMQ, MongoDB, the API, audit-worker and frontend. Configure credentials before starting and run both backend processes. Use generate:openapi/export:schemas/generate:client with infrastructure available; generate:client references localhost:3000/docs-json. For stale lists check SQL generation and TTL; pending audit, RabbitMQ/worker/DLQ/Mongo; 401, Redis sessions and JWT secret; 503 before operations, broker confirmation. The infra/nginx proxy is a separate example requiring environment-specific changes.
 
 ## Complete reference
 
@@ -52,8 +51,6 @@ Dependencies, commands, endpoints, variables, contracts and tests are in the [so
 - [backend/src/modules/auth/interfaces/http/auth.controller.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/modules/auth/interfaces/http/auth.controller.ts)
 
 - [backend/src/modules/audit/audit.service.ts](https://github.com/Vidigal-code/fleetcore-api/blob/main/backend/src/modules/audit/audit.service.ts)
-
-
 
 - [docker-compose.yml](https://github.com/Vidigal-code/fleetcore-api/blob/main/docker-compose.yml)
 
@@ -115,10 +112,23 @@ The viewer does not guess the encoding of UTF-16 files without a BOM or add Sour
 
 ## Audit and DLQ operations
 
-`AUDIT_MAX_ATTEMPTS` includes the first attempt; `AUDIT_RETRY_DELAY_MS` is the exponential backoff base. Terminal jobs remain in `failed` with `removeOnFail: false`: the DLQ uses BullMQ's native state without an extra transfer. Fix the cause, inspect the job and call `job.retry()` through BullMQ. Do not replay HTTP creation to recover audit. Monitor queue depth, age and Redis capacity.
+`AUDIT_MAX_ATTEMPTS` limits total attempts, including the first. RabbitMQ 4.4.1 uses native quorum queue retries with linear delay between `AUDIT_RETRY_DELAY_MS` and `AUDIT_RETRY_MAX_DELAY_MS`; only transient failures are rejected for requeue. Invalid messages, permanent errors and exhausted attempts reach the `${AUDIT_QUEUE_NAME}.dlq` quorum queue through confirmed dead-lettering. Fix the cause and republish the message to the original queue with publisher confirmation before removing it from the DLQ. Do not replay HTTP writes to recover audit events. Monitor depth, age, redeliveries and disk capacity.
 
-Delivery is at least once: unique `eventId` and upsert prevent duplicates. Redis uses AOF and `noeviction`; plan backups and capacity. Default AOF cannot guarantee zero loss on machine failure. SQL and Redis do not share a transaction: events not received by the queue are not guaranteed. Publication failures must remain observable in logs.
+A confirmed receipt makes every admitted request traceable, including 400, 401, 403 and 404 responses. If the process stops or final publication fails after admission, the receipt remains `received`: the outcome is unknown and needs investigation, without inventing success. Failure before confirmation prevents the operation and may leave only local logs; there is no distributed transaction or outbox. Delivery is at least once, with deduplication and ordering by `eventId`/`revision`. Compose uses one RabbitMQ node; a single-node quorum queue does not provide high availability. Volumes, backups and a replicated cluster are separate operational decisions.
 
-Copy `envexample.txt` to `.env` and set `SQLSERVER_PASSWORD`, `JWT_SECRET` and `ADMIN_PASSWORD`. Seed user: `aivacol`, with the configured password. Outside Compose use localhost for SQL/Redis/Mongo. `NEXT_PUBLIC_API_URL` must be browser reachable; public variables are supplied at build time.
+Copy `envexample.txt` to `.env` and configure `SQLSERVER_PASSWORD`, `JWT_SECRET`, `ADMIN_PASSWORD` and `RABBITMQ_PASSWORD`. Compose builds `RABBITMQ_URL`; outside Compose, set the URL with broker credentials and use localhost for SQL/Redis/RabbitMQ/Mongo. Seed user: `aivacol`, with the configured password. `NEXT_PUBLIC_API_URL` must be browser reachable; public variables are set at build time and contain no secrets.
 
 Run tests, lint, typecheck and builds from the README. SonarQube uses `sonar-project.properties` and LCOV; snippet analysis does not establish a full Quality Gate pass.
+
+## SQL Server test integration
+
+To enable the six real migration scenarios in `test:cov:all`, configure `SQL_TEST_HOST`, `SQL_TEST_PORT` and `SQL_TEST_PASSWORD_FILE`. The last value is the absolute path to a private file containing only the test SQL Server instance’s `sa` password; restrict file access and keep it outside the repository. Without `SQL_TEST_PASSWORD_FILE`, this suite is skipped, not passed. Test Redis, RabbitMQ and MongoDB remain required through the other integration variables.
+
+Use an instance dedicated to testing, never production. The suite creates its exclusive `fleetcore_bonus_model` database, recreates its tables between scenarios and drops the database on completion. It does not reuse an existing database with that name. Workflows already configure these variables and the private file; locally, export the values in your terminal before running from the repository root:
+
+```sh
+export SQL_TEST_HOST=127.0.0.1
+export SQL_TEST_PORT=1433
+export SQL_TEST_PASSWORD_FILE=/absolute/private/sql-test-password
+npm --prefix backend run test:cov:all
+```

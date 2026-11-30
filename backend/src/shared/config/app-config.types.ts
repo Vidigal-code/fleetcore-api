@@ -37,11 +37,15 @@ export interface JwtConfig {
 }
 
 export interface MessagingConfig {
+  readonly url: string;
   readonly auditQueue: string;
   readonly maxAttempts: number;
   readonly retryDelayMs: number;
   readonly workerConcurrency: number;
-  readonly completedRetention: number;
+  readonly retryMaxDelayMs: number;
+  readonly publishTimeoutMs: number;
+  readonly heartbeatSeconds: number;
+  readonly reconnectSeconds: number;
 }
 export interface AuditConfig {
   readonly mongoUri: string;

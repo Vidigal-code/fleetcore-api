@@ -3,7 +3,6 @@ import { ConflictException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { DataSource, QueryFailedError } from 'typeorm';
 
-import { AuditService } from '../../src/modules/audit/audit.service';
 import { BrandsService } from '../../src/modules/fleet/application/brands.service';
 import { ModelsService } from '../../src/modules/fleet/application/models.service';
 import { Model } from '../../src/modules/fleet/domain/model.aggregate';
@@ -21,7 +20,13 @@ import { ModelTypeOrmRepository } from '../../src/modules/fleet/infrastructure/r
 import { VehicleTypeOrmRepository } from '../../src/modules/fleet/infrastructure/repositories/vehicle.typeorm.repository';
 import { RedisService } from '../../src/shared/cache/redis.service';
 import { RepositoryCacheService } from '../../src/shared/cache/repository-cache.service';
+import {
+  FleetCacheState,
+  FLEET_CACHE_STATE_ID,
+} from '../../src/shared/cache/fleet-cache-state.orm-entity';
 import { UnitOfWork } from '../../src/shared/unit-of-work/unit-of-work';
+import { UserOrmEntity } from '../../src/modules/users/infrastructure/entities/user.orm-entity';
+import { seedTestActor, TEST_ACTOR_ID } from '../support/test-actor';
 
 describe('Fleet vehicle cache integration', () => {
   let moduleRef: TestingModule;
@@ -29,16 +34,28 @@ describe('Fleet vehicle cache integration', () => {
   let brands: BrandsService;
   let models: ModelsService;
   let vehicles: VehiclesService;
-  const actor = 'aivacol';
+  let redisAvailable: boolean;
+  const actor = TEST_ACTOR_ID;
   const pagination = { page: 1, limit: 20 };
 
   beforeEach(async () => {
+    redisAvailable = true;
     dataSource = await new DataSource({
-      type: 'sqlite',
+      type: 'better-sqlite3',
       database: ':memory:',
       synchronize: true,
-      entities: [BrandOrmEntity, ModelOrmEntity, VehicleOrmEntity],
+      entities: [
+        UserOrmEntity,
+        BrandOrmEntity,
+        ModelOrmEntity,
+        VehicleOrmEntity,
+        FleetCacheState,
+      ],
     }).initialize();
+    await seedTestActor(dataSource);
+    await dataSource
+      .getRepository(FleetCacheState)
+      .save({ id: FLEET_CACHE_STATE_ID, generation: 'initial' });
     const cache = new Map<string, string>();
     moduleRef = await Test.createTestingModule({
       providers: [
@@ -71,16 +88,16 @@ describe('Fleet vehicle cache integration', () => {
           ),
         },
         {
-          provide: AuditService,
-          useValue: {
-            record: jest.fn().mockRejectedValue(new Error('Audit unavailable')),
-          },
-        },
-        {
           provide: RedisService,
           useValue: {
-            get: (key: string) => cache.get(key) ?? null,
-            set: (key: string, value: string) => cache.set(key, value),
+            get: (key: string) => {
+              if (!redisAvailable) throw new Error('Redis unavailable');
+              return cache.get(key) ?? null;
+            },
+            set: (key: string, value: string) => {
+              if (!redisAvailable) throw new Error('Redis unavailable');
+              return cache.set(key, value);
+            },
             delete: (key: string) => cache.delete(key),
           },
         },
@@ -191,5 +208,55 @@ describe('Fleet vehicle cache integration', () => {
     expect((await models.list()).map((model) => model.name)).toEqual([
       'Unique model',
     ]);
+  });
+
+  it('commits mutations while Redis is unavailable and never restores the old cache', async () => {
+    const model = await models.create({ name: 'Offline cache model' }, actor);
+    const vehicle = await vehicles.create(
+      {
+        licensePlate: 'ABC1D23',
+        chassis: '9BWZZZ377VT004251',
+        renavam: '12345678901',
+        year: 2024,
+        modelId: model.id,
+      },
+      actor,
+    );
+    expect((await vehicles.findById(vehicle.id)).year).toBe(2024);
+    expect((await vehicles.search(pagination)).items[0].year).toBe(2024);
+
+    redisAvailable = false;
+    await expect(
+      vehicles.update(vehicle.id, { year: 2025 }),
+    ).resolves.toMatchObject({ year: 2025 });
+    expect((await vehicles.findById(vehicle.id)).year).toBe(2025);
+    redisAvailable = true;
+
+    expect((await vehicles.findById(vehicle.id)).year).toBe(2025);
+    expect((await vehicles.search(pagination)).items[0].year).toBe(2025);
+  });
+
+  it('rolls back the mutation if its cache generation cannot be committed', async () => {
+    const model = await models.create({ name: 'Atomic cache model' }, actor);
+    const vehicle = await vehicles.create(
+      {
+        licensePlate: 'ABC1D23',
+        chassis: '9BWZZZ377VT004251',
+        renavam: '12345678901',
+        year: 2024,
+        modelId: model.id,
+      },
+      actor,
+    );
+    const cacheState = dataSource.getRepository(FleetCacheState);
+    await cacheState.delete(FLEET_CACHE_STATE_ID);
+
+    await expect(vehicles.update(vehicle.id, { year: 2025 })).rejects.toThrow(
+      'Fleet cache state is missing',
+    );
+
+    await cacheState.save({ id: FLEET_CACHE_STATE_ID, generation: 'restored' });
+    expect((await vehicles.findById(vehicle.id)).year).toBe(2024);
+    expect((await vehicles.search(pagination)).items[0].year).toBe(2024);
   });
 });

@@ -9,6 +9,7 @@ import { RedisLockService } from './cache/redis-lock.service';
 import { RateLimitService } from './cache/rate-limit.service';
 import { UnitOfWork } from './unit-of-work/unit-of-work';
 import { AppConfigService } from './config/app-config.service';
+import { FleetCacheState } from './cache/fleet-cache-state.orm-entity';
 
 @Global()
 @Module({
@@ -23,6 +24,7 @@ import { AppConfigService } from './config/app-config.service';
         return options;
       },
     }),
+    TypeOrmModule.forFeature([FleetCacheState]),
   ],
   providers: [
     UnitOfWork,

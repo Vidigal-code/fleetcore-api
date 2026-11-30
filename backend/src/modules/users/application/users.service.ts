@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { EntityManager } from 'typeorm';
 import * as bcrypt from 'bcryptjs';
+import { randomUUID } from 'node:crypto';
 
 import { UnitOfWork } from '../../../shared/unit-of-work/unit-of-work';
 import { User } from '../domain/user.aggregate';
@@ -73,7 +74,9 @@ export class UsersService {
       this.configService.getOrThrow<string>('auth.adminPassword');
     const salted = await bcrypt.hash(defaultPassword, 10);
 
+    const id = randomUUID();
     const adminUser = User.create({
+      id,
       nickname,
       name: this.configService.get<string>('auth.adminName', 'Aivacol Admin'),
       email: this.configService
@@ -81,7 +84,7 @@ export class UsersService {
         .toLowerCase(),
       passwordHash: salted,
       roles: [UserRole.Admin],
-      createdBy: 'system',
+      createdBy: id,
     });
 
     this.logger.log(`Seeding admin user "${nickname}"`);

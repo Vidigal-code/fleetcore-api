@@ -11,6 +11,10 @@ import type { Request, Response } from 'express';
 import { QueryFailedError } from 'typeorm';
 
 const SQL_SERVER_CONFLICT_CODES = new Set([2601, 2627, 547]);
+const SQLITE_CONFLICT_CODES = new Set([
+  'SQLITE_CONSTRAINT_UNIQUE',
+  'SQLITE_CONSTRAINT_FOREIGNKEY',
+]);
 
 interface ErrorBody {
   statusCode: number;
@@ -37,11 +41,11 @@ export class AllExceptionsFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
 
     const status = this.resolveStatus(error);
-    const body = this.buildBody(error, status, request.url);
+    const body = this.buildBody(error, status, request.path);
 
     if (!(error instanceof HttpException)) {
       this.logger.error(
-        `Unhandled error on ${request.method} ${request.url}`,
+        `Unhandled error on ${request.method} ${request.path}`,
         error instanceof Error ? error.stack : 'Unexpected non-Error exception',
       );
     }
@@ -57,11 +61,8 @@ export class AllExceptionsFilter implements ExceptionFilter {
       typeof driverError.number === 'number' &&
       SQL_SERVER_CONFLICT_CODES.has(driverError.number);
     const sqliteConflict =
-      driverError.code === 'SQLITE_CONSTRAINT' &&
-      typeof driverError.message === 'string' &&
-      /UNIQUE constraint failed|FOREIGN KEY constraint failed/.test(
-        driverError.message,
-      );
+      typeof driverError.code === 'string' &&
+      SQLITE_CONFLICT_CODES.has(driverError.code);
 
     return sqlServerConflict || sqliteConflict
       ? new ConflictException(

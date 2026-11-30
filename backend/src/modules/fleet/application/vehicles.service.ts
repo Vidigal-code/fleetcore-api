@@ -117,11 +117,11 @@ export class VehiclesService {
       createdBy: actor,
     });
 
-    const created = await this.unitOfWork.execute((manager) =>
-      this.scopedRepository(manager).save(vehicle),
-    );
-
-    await this.invalidateCache();
+    const created = await this.unitOfWork.execute(async (manager) => {
+      const saved = await this.scopedRepository(manager).save(vehicle);
+      await this.repositoryCache.invalidate(manager);
+      return saved;
+    });
 
     return created;
   }
@@ -164,11 +164,11 @@ export class VehiclesService {
       vehicle.update({ year: input.year });
     }
 
-    const updated = await this.unitOfWork.execute((manager) =>
-      this.scopedRepository(manager).save(vehicle),
-    );
-
-    await this.invalidateCache();
+    const updated = await this.unitOfWork.execute(async (manager) => {
+      const saved = await this.scopedRepository(manager).save(vehicle);
+      await this.repositoryCache.invalidate(manager);
+      return saved;
+    });
 
     return updated;
   }
@@ -181,9 +181,8 @@ export class VehiclesService {
 
     await this.unitOfWork.execute(async (manager) => {
       await this.scopedRepository(manager).remove(vehicle);
+      await this.repositoryCache.invalidate(manager);
     });
-
-    await this.invalidateCache();
   }
 
   private async ensureModelExists(modelId: string) {
@@ -227,13 +226,6 @@ export class VehiclesService {
     return VehicleTypeOrmRepository.create(
       manager.getRepository(VehicleOrmEntity),
     );
-  }
-
-  private async invalidateCache(): Promise<void> {
-    await Promise.all([
-      this.repositoryCache.invalidate(VEHICLE_CACHE_NAMESPACE),
-      this.repositoryCache.invalidate(VEHICLE_DETAIL_CACHE_NAMESPACE),
-    ]);
   }
 
   private serializeVehicle(vehicle: Vehicle): SerializedVehicle {

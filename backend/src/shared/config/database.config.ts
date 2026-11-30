@@ -3,15 +3,10 @@ import { registerAs } from '@nestjs/config';
 export default registerAs('database', () => {
   const type = (process.env.DATABASE_TYPE ?? 'mssql').toLowerCase();
 
-  if (type === 'sqlite') {
-    return {
-      type: 'sqlite' as const,
-      database: process.env.DATABASE_SQLITE_PATH ?? ':memory:',
-      synchronize: true,
-      autoLoadEntities: true,
-      migrationsRun: false,
-      logging: false,
-    };
+  if (type !== 'mssql') {
+    throw new Error(
+      'DATABASE_TYPE must be mssql; SQLite is supported only by test fixtures',
+    );
   }
 
   return {

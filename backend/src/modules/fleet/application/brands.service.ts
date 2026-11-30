@@ -14,7 +14,7 @@ import { CreateBrandDto } from '../dto/create-brand.dto';
 import { UpdateBrandDto } from '../dto/update-brand.dto';
 import { BrandOrmEntity } from '../infrastructure/entities/brand.orm-entity';
 import { BrandTypeOrmRepository } from '../infrastructure/repositories/brand.typeorm.repository';
-import { BRAND_REPOSITORY, VEHICLE_CACHE_NAMESPACE } from '../fleet.constants';
+import { BRAND_REPOSITORY } from '../fleet.constants';
 
 @Injectable()
 export class BrandsService {
@@ -26,15 +26,15 @@ export class BrandsService {
     private readonly unitOfWork: UnitOfWork,
   ) {}
 
-  list() {
+  list(): Promise<Brand[]> {
     return this.repository.list();
   }
 
-  findById(id: string) {
+  findById(id: string): Promise<Brand | null> {
     return this.repository.findById(id);
   }
 
-  async create(input: CreateBrandDto, createdBy: string) {
+  async create(input: CreateBrandDto, createdBy: string): Promise<Brand> {
     const existing = await this.repository.findByName(input.name);
     if (existing) {
       throw new ConflictException('Brand already exists');
@@ -49,7 +49,7 @@ export class BrandsService {
     return created;
   }
 
-  async update(id: string, input: UpdateBrandDto) {
+  async update(id: string, input: UpdateBrandDto): Promise<Brand> {
     const brand = await this.repository.findById(id);
     if (!brand) {
       throw new NotFoundException('Brand not found');
@@ -70,7 +70,7 @@ export class BrandsService {
     return updated;
   }
 
-  async remove(id: string) {
+  async remove(id: string): Promise<void> {
     const brand = await this.repository.findById(id);
     if (!brand) {
       throw new NotFoundException('Brand not found');
@@ -78,9 +78,8 @@ export class BrandsService {
 
     await this.unitOfWork.execute(async (manager) => {
       await this.scopedRepository(manager).remove(brand);
+      await this.repositoryCache.invalidate(manager);
     });
-
-    await this.repositoryCache.invalidate(VEHICLE_CACHE_NAMESPACE);
   }
 
   private scopedRepository(manager: EntityManager): BrandRepository {

@@ -4,5 +4,5 @@ import { AuditWorkerModule } from './audit-worker.module';
 
 void NestFactory.createApplicationContext(AuditWorkerModule).then((app) => {
   app.enableShutdownHooks();
-  new Logger('AuditWorker').log('Audit worker awaiting Redis jobs');
+  new Logger('AuditWorker').log('Audit worker awaiting RabbitMQ deliveries');
 });

@@ -1,6 +1,6 @@
 import type { Server } from 'node:http';
 
-import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { INestApplication, Logger, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
 import { QueryFailedError } from 'typeorm';
@@ -44,6 +44,26 @@ describe('Fleet HTTP validation', () => {
 
   afterAll(async () => app.close());
   beforeEach(() => jest.clearAllMocks());
+  afterEach(() => jest.restoreAllMocks());
+
+  it('omits sensitive query parameters from unexpected-error responses and logs', async () => {
+    const log = jest
+      .spyOn(Logger.prototype, 'error')
+      .mockImplementation(() => undefined);
+    service.create.mockRejectedValueOnce(new Error('Storage unavailable'));
+
+    const response = await request(app.getHttpServer() as Server)
+      .post('/brands?token=private-query-value')
+      .send({ name: 'Aivacol' })
+      .expect(500);
+
+    expect(response.body).toMatchObject({
+      path: '/brands',
+      message: 'Internal server error',
+    });
+    expect(log).toHaveBeenCalled();
+    expect(JSON.stringify(log.mock.calls)).not.toContain('private-query-value');
+  });
 
   it.each(['brands', 'models', 'vehicles'])(
     'rejects malformed %s identifiers before persistence',
@@ -73,6 +93,26 @@ describe('Fleet HTTP validation', () => {
       const driverError = Object.assign(
         new Error('Database constraint failed'),
         { number },
+      );
+      service.create.mockRejectedValueOnce(
+        new QueryFailedError('INSERT', [], driverError),
+      );
+      const response = await request(app.getHttpServer() as Server)
+        .post('/brands')
+        .send({ name: 'Aivacol' });
+      expect(response.status).toBe(409);
+      expect(response.body).not.toHaveProperty('query');
+    },
+  );
+
+  it.each(['SQLITE_CONSTRAINT_UNIQUE', 'SQLITE_CONSTRAINT_FOREIGNKEY'])(
+    'returns a conflict for SQLite constraint code %s',
+    async (code) => {
+      const driverError = Object.assign(
+        new Error('Database constraint failed'),
+        {
+          code,
+        },
       );
       service.create.mockRejectedValueOnce(
         new QueryFailedError('INSERT', [], driverError),

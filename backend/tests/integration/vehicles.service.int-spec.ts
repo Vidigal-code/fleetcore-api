@@ -1,4 +1,4 @@
-import { Test } from '@nestjs/testing';
+import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
@@ -19,19 +19,27 @@ import { BrandTypeOrmRepository } from '../../src/modules/fleet/infrastructure/r
 import { AuditService } from '../../src/modules/audit/audit.service';
 import { RedisService } from '../../src/shared/cache/redis.service';
 import { RepositoryCacheService } from '../../src/shared/cache/repository-cache.service';
+import { UserOrmEntity } from '../../src/modules/users/infrastructure/entities/user.orm-entity';
+import { seedTestActor, TEST_ACTOR_ID } from '../support/test-actor';
 
 describe('VehiclesService (integration)', () => {
   let dataSource: DataSource;
   let vehiclesService: VehiclesService;
+  let moduleRef: TestingModule;
 
   beforeEach(async () => {
-    const moduleRef = await Test.createTestingModule({
+    moduleRef = await Test.createTestingModule({
       imports: [
         TypeOrmModule.forRoot({
-          type: 'sqlite',
+          type: 'better-sqlite3',
           database: ':memory:',
           dropSchema: true,
-          entities: [VehicleOrmEntity, ModelOrmEntity, BrandOrmEntity],
+          entities: [
+            UserOrmEntity,
+            VehicleOrmEntity,
+            ModelOrmEntity,
+            BrandOrmEntity,
+          ],
           synchronize: true,
         }),
         TypeOrmModule.forFeature([
@@ -86,7 +94,12 @@ describe('VehiclesService (integration)', () => {
     }).compile();
 
     dataSource = moduleRef.get(DataSource);
+    await seedTestActor(dataSource);
     vehiclesService = moduleRef.get(VehiclesService);
+  });
+
+  afterEach(async () => {
+    await moduleRef?.close();
   });
 
   it('persists vehicles via TypeORM repositories', async () => {
@@ -95,7 +108,7 @@ describe('VehiclesService (integration)', () => {
       id: 'model-1',
       name: 'Model S',
       brandId: null,
-      createdBy: 'tester',
+      createdBy: TEST_ACTOR_ID,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -108,7 +121,7 @@ describe('VehiclesService (integration)', () => {
         year: 2024,
         modelId: model.id,
       },
-      'tester',
+      TEST_ACTOR_ID,
     );
 
     const vehicleRecord = await dataSource
@@ -125,7 +138,7 @@ describe('VehiclesService (integration)', () => {
       id: 'model-1',
       name: 'Model S',
       brandId: null,
-      createdBy: 'tester',
+      createdBy: TEST_ACTOR_ID,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -138,7 +151,7 @@ describe('VehiclesService (integration)', () => {
         year: 2024,
         modelId: model.id,
       },
-      'tester',
+      TEST_ACTOR_ID,
     );
     await vehiclesService.create(
       {
@@ -148,7 +161,7 @@ describe('VehiclesService (integration)', () => {
         year: 2023,
         modelId: model.id,
       },
-      'tester',
+      TEST_ACTOR_ID,
     );
 
     const result = await vehiclesService.search({ page: 1, limit: 20 });

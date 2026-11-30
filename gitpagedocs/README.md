@@ -11,6 +11,8 @@ O workflow existente do Pages compila o visualizador a partir da tag `v0.0.33` e
 
 A configuração raiz mantém a identidade do projeto, o tema e o histórico de versões. Os recursos oficiais de layout estão fixados em `v0.0.33`. Os arquivos Markdown, os catálogos de rotas e os textos da interface permanecem nesta pasta.
 
+As páginas PT/EN/ES descrevem RabbitMQ, recibo confirmado antes da operação, worker MongoDB e geração de cache transacional no SQL Server. Consulte as limitações de entrega no guia do projeto.
+
 ### Leitura e edição
 
 - Comece pelo [contexto do projeto](docs/versions/1.0.0/pt/project-guide.md) ou pelo [guia em inglês](docs/versions/1.0.0/en/project-guide.md).
@@ -42,6 +44,19 @@ As duas entradas no catálogo de layouts devem habilitar `supportsLightAndDarkMo
 
 As configurações de layout usam o catálogo oficial `gitpagelayouts/config.json`, que contém `base`, `layouts` e `fallbackLayoutIds`. Os recursos originais `gitpagelayouts/templates/`, `gitpagelayouts/docs/` e `gitpagelayouts/README.md` continuam disponíveis. `pnpm run layouts:sync` regenera os templates e a documentação dos layouts a partir desse catálogo.
 
+### Integração SQL Server de teste
+
+Para habilitar os seis cenários reais de migração em `test:cov:all`, configure `SQL_TEST_HOST`, `SQL_TEST_PORT` e `SQL_TEST_PASSWORD_FILE`. O último valor é o caminho absoluto de um arquivo privado contendo somente a senha do usuário `sa` da instância SQL Server de teste; restrinja a leitura desse arquivo e mantenha-o fora do repositório. Sem `SQL_TEST_PASSWORD_FILE`, essa suíte é ignorada, não aprovada. Redis, RabbitMQ e MongoDB de teste continuam necessários conforme as demais variáveis de integração.
+
+Use uma instância dedicada a testes, nunca produção. A suíte cria o banco exclusivo `fleetcore_bonus_model`, recria suas tabelas entre cenários e exclui o banco ao terminar. Ela não reutiliza um banco existente com esse nome. Os workflows já configuram as variáveis e o arquivo privado; localmente, exporte os valores no terminal antes de executar, a partir da raiz do repositório:
+
+```sh
+export SQL_TEST_HOST=127.0.0.1
+export SQL_TEST_PORT=1433
+export SQL_TEST_PASSWORD_FILE=/absolute/private/sql-test-password
+npm --prefix backend run test:cov:all
+```
+
 </details>
 
 ## 🇺🇸 English Description
@@ -54,6 +69,8 @@ Documentation contract: **GitPageDocs 0.0.33**. Application documentation versio
 The existing Pages workflow builds the viewer from tag `v0.0.33` and publishes on push or manual workflow dispatch.
 
 The root configuration retains project identity, theme and version history. Official layout assets are pinned to `v0.0.33`. Markdown, route catalogs and interface strings remain in this folder.
+
+PT/EN/ES pages describe RabbitMQ, confirmed receipts before operations, the MongoDB worker and transactional SQL Server cache generation. See delivery limitations in the project guide.
 
 ### Reading and editing
 
@@ -85,5 +102,18 @@ Both entries in the layout catalog must enable `supportsLightAndDarkModes`, shar
 ### Layout configuration
 
 Layout settings use the official `gitpagelayouts/config.json` catalog, which contains `base`, `layouts` and `fallbackLayoutIds`. The upstream `gitpagelayouts/templates/`, `gitpagelayouts/docs/` and `gitpagelayouts/README.md` remain available. `pnpm run layouts:sync` regenerates templates and layout documentation from that catalog.
+
+### SQL Server test integration
+
+To enable the six real migration scenarios in `test:cov:all`, configure `SQL_TEST_HOST`, `SQL_TEST_PORT` and `SQL_TEST_PASSWORD_FILE`. The last value is the absolute path to a private file containing only the test SQL Server instance’s `sa` password; restrict file access and keep it outside the repository. Without `SQL_TEST_PASSWORD_FILE`, this suite is skipped, not passed. Test Redis, RabbitMQ and MongoDB remain required through the other integration variables.
+
+Use an instance dedicated to testing, never production. The suite creates its exclusive `fleetcore_bonus_model` database, recreates its tables between scenarios and drops the database on completion. It does not reuse an existing database with that name. Workflows already configure these variables and the private file; locally, export the values in your terminal before running from the repository root:
+
+```sh
+export SQL_TEST_HOST=127.0.0.1
+export SQL_TEST_PORT=1433
+export SQL_TEST_PASSWORD_FILE=/absolute/private/sql-test-password
+npm --prefix backend run test:cov:all
+```
 
 </details>

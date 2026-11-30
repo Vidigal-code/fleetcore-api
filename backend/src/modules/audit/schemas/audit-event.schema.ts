@@ -1,5 +1,4 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document } from 'mongoose';
 
 @Schema({
   collection: 'audit_events',
@@ -48,6 +47,12 @@ export class AuditEvent {
   @Prop()
   success?: boolean;
 
+  @Prop({ enum: ['received', 'completed', 'aborted'], default: 'completed' })
+  phase?: 'received' | 'completed' | 'aborted';
+
+  @Prop({ min: 0, max: 1, default: 1 })
+  revision?: number;
+
   @Prop({ type: Object })
   payload?: Record<string, unknown>;
 
@@ -71,8 +76,9 @@ export class AuditEvent {
 
   @Prop({ required: true })
   created_by!: string;
-}
 
-export type AuditEventDocument = AuditEvent & Document;
+  created_at?: Date;
+  updated_at?: Date;
+}
 
 export const AuditEventSchema = SchemaFactory.createForClass(AuditEvent);

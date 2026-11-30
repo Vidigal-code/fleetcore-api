@@ -1,8 +1,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { DataSource, EntityManager } from 'typeorm';
 
 import { RedisService } from './redis.service';
+import {
+  FLEET_CACHE_STATE_ID,
+  FleetCacheState,
+} from './fleet-cache-state.orm-entity';
 
 const repositoryCacheReplacer = (_: string, value: unknown) => {
   if (value instanceof Date) {
@@ -22,7 +27,12 @@ interface CacheFetchOptions<T> {
 
 @Injectable()
 export class RepositoryCacheService {
-  constructor(private readonly redis: RedisService) {}
+  private readonly logger = new Logger(RepositoryCacheService.name);
+
+  constructor(
+    private readonly redis: RedisService,
+    private readonly dataSource: DataSource,
+  ) {}
 
   async fetch<T>({
     namespace,
@@ -32,21 +42,36 @@ export class RepositoryCacheService {
     serializer = JSON.stringify,
     deserializer = (raw) => JSON.parse(raw) as T,
   }: CacheFetchOptions<T>): Promise<T> {
-    const generation = (await this.redis.get(`${namespace}:generation`)) ?? '0';
+    const { generation } = await this.dataSource
+      .getRepository(FleetCacheState)
+      .findOneByOrFail({ id: FLEET_CACHE_STATE_ID });
     const cacheKey = this.buildKey(`${namespace}:${generation}`, key);
-    const cached = await this.redis.get(cacheKey);
-    if (cached) {
-      return deserializer(cached);
+    try {
+      const cached = await this.redis.get(cacheKey);
+      if (cached) return deserializer(cached);
+    } catch {
+      this.logger.warn('Vehicle cache read unavailable; loading from SQL');
+      return loader();
     }
 
     const value = await loader();
-    await this.redis.set(cacheKey, serializer(value), ttlSeconds);
+    try {
+      await this.redis.set(cacheKey, serializer(value), ttlSeconds);
+    } catch {
+      this.logger.warn('Vehicle cache write unavailable; returning SQL result');
+    }
     return value;
   }
 
-  async invalidate(namespace: string): Promise<void> {
-    // Earlier reads can only populate their old generation, which expires by TTL.
-    await this.redis.set(`${namespace}:generation`, randomUUID());
+  async invalidate(manager: EntityManager): Promise<void> {
+    const result = await manager
+      .getRepository(FleetCacheState)
+      .update(FLEET_CACHE_STATE_ID, { generation: randomUUID() });
+    if (result.affected !== 1) {
+      throw new Error(
+        'Fleet cache state is missing; apply database migrations',
+      );
+    }
   }
 
   private buildKey(namespace: string, key: unknown): string {

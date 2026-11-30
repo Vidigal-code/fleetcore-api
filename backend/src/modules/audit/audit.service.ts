@@ -19,6 +19,8 @@ export interface AuditRecordInput {
   route?: string;
   statusCode?: number;
   success?: boolean;
+  phase?: 'received' | 'completed' | 'aborted';
+  revision?: number;
   payload?: Record<string, unknown> | null;
   metadata?: Record<string, unknown> | null;
   occurredAt?: Date;

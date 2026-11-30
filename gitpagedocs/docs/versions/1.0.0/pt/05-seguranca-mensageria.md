@@ -1,6 +1,6 @@
 # Segurança, Auditoria e Mensageria
 
-Gestão de frota com marcas, modelos, veículos, usuários, sessão e auditoria. O frontend permite consultar e administrar os registros conforme permissões. SQL Server mantém o domínio relacional; MongoDB mantém auditoria; Redis com BullMQ atendem cache, controles operacionais e mensageria.
+Gestão de frota com marcas, modelos, veículos, usuários, sessão e auditoria. SQL Server mantém os dados relacionais; Redis atende cache, sessões e rate limiting; RabbitMQ 4.4.1 transporta auditoria para um worker independente, que persiste no MongoDB. O frontend administra os registros conforme as permissões do usuário.
 
 ## Contratos de dados
 
@@ -10,7 +10,7 @@ JWT, permissões, sessões e RateLimitGuard Redis protegem as rotas de negócio.
 
 /api/auth/register exige JWT de administrador para criar usuário; /api/auth/login valida credenciais e emite JWT com contexto de sessão. /api/auth/me consulta perfil; update/profile e update/password modificam dados; logout invalida sessionId. O JWT não é a única fonte de validade: a sessão também é verificada. Endpoints e decorators de permissão estão na referência do código.
 
-Copie envexample.txt para .env; Compose sobe SQL Server/inicializador, Redis, Mongo, API, audit-worker e frontend. Suba ambos os processos backend para o fluxo assíncrono. Use scripts generate:openapi/export:schemas/generate:client com API disponível; generate:client referencia docs-json em localhost:3000. Rode backend test/test:e2e/build e frontend test/test:e2e/lint/build conforme dependências do harness. Para lista antiga, confira invalidação/TTL; auditoria ausente, worker/Redis/DLQ/Mongo; 401 após login, sessão/Redis/segredo. O exemplo de proxy em infra/nginx é separado do Compose e precisa ser adaptado ao ambiente.
+Copie envexample.txt para .env; Compose sobe SQL Server/inicializador, Redis, RabbitMQ, MongoDB, API, audit-worker e frontend. Configure as credenciais antes de iniciar e execute ambos os processos backend. Use generate:openapi/export:schemas/generate:client com a infraestrutura disponível; generate:client referencia localhost:3000/docs-json. Para lista antiga, confira a geração SQL e o TTL; auditoria pendente, RabbitMQ/worker/DLQ/Mongo; 401, sessão Redis e segredo JWT; 503 antes da operação, confirmação do broker. O proxy em infra/nginx é um exemplo separado e exige adaptação ao ambiente.
 
 ## Arquivos relacionados
 
@@ -26,10 +26,10 @@ Copie envexample.txt para .env; Compose sobe SQL Server/inicializador, Redis, Mo
 
 ## Operação da auditoria e DLQ
 
-`AUDIT_MAX_ATTEMPTS` inclui a primeira tentativa; `AUDIT_RETRY_DELAY_MS` é a base do backoff exponencial. Jobs definitivos permanecem em `failed` com `removeOnFail: false`: a DLQ é o estado nativo do BullMQ, sem transferência para outra fila. Após corrigir a causa, consulte o job e execute `job.retry()` pela API BullMQ. Não repita o cadastro HTTP para recuperar auditoria. Monitore profundidade, idade dos jobs e capacidade Redis.
+`AUDIT_MAX_ATTEMPTS` limita as tentativas totais, incluindo a primeira. RabbitMQ 4.4.1 usa retry nativo de filas quorum com atraso linear entre `AUDIT_RETRY_DELAY_MS` e `AUDIT_RETRY_MAX_DELAY_MS`; apenas falhas transitórias são reenfileiradas com reject. Mensagens inválidas, erros permanentes e tentativas esgotadas seguem para a fila quorum `${AUDIT_QUEUE_NAME}.dlq`, via dead-lettering com confirmação. Corrija a causa e republique a mensagem para a fila original com publisher confirm antes de removê-la da DLQ. Não repita a gravação HTTP para recuperar auditoria. Monitore profundidade, idade, redeliveries e espaço em disco.
 
-Entrega é pelo menos uma vez: índice único e upsert por `eventId` evitam duplicação. Redis usa AOF e `noeviction`; planeje backups e capacidade. AOF padrão não garante perda zero em falha de máquina. SQL e Redis não compartilham transação: eventos não recebidos pela fila não têm entrega garantida. Falhas de publicação precisam permanecer observáveis nos logs.
+A confirmação do recibo permite rastrear toda requisição admitida, incluindo 400, 401, 403 e 404. Se o processo cair ou a publicação final falhar depois da admissão, o recibo permanece `received`: o resultado é desconhecido e precisa de investigação, sem inventar sucesso. Falha antes da confirmação impede a operação e pode deixar apenas logs locais; não existe transação distribuída ou outbox. A entrega é pelo menos uma vez, com deduplicação e ordenação por `eventId`/`revision`. O Compose usa um nó RabbitMQ; quorum em um único nó não oferece alta disponibilidade. Volumes, backups e um cluster replicado são decisões operacionais distintas.
 
-Copie `envexample.txt` para `.env` e configure `SQLSERVER_PASSWORD`, `JWT_SECRET` e `ADMIN_PASSWORD`. Seed: `aivacol`, com a senha configurada. Fora do Compose use localhost para SQL/Redis/Mongo. `NEXT_PUBLIC_API_URL` precisa ser acessível pelo navegador; as variáveis públicas são definidas no build.
+Copie `envexample.txt` para `.env` e configure `SQLSERVER_PASSWORD`, `JWT_SECRET`, `ADMIN_PASSWORD` e `RABBITMQ_PASSWORD`. O Compose monta `RABBITMQ_URL`; fora dele, configure a URL com as credenciais do broker e use localhost nos serviços SQL/Redis/RabbitMQ/Mongo. Seed: `aivacol`, com a senha configurada. `NEXT_PUBLIC_API_URL` deve ser acessível pelo navegador; variáveis públicas são definidas no build e não contêm segredos.
 
 Execute testes, lint, typecheck e build conforme README. SonarQube usa `sonar-project.properties` e LCOV. Análise de snippets não equivale à aprovação do Quality Gate completo.

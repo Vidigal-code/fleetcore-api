@@ -135,10 +135,10 @@ const configureCustomHeaders = (
     const existingCorrelationId = req.headers['x-correlation-id'];
     const requestId = Array.isArray(existingRequestId)
       ? existingRequestId[0]
-      : (existingRequestId ?? randomUUID());
+      : (existingRequestId ?? req.requestId ?? randomUUID());
     const correlationId = Array.isArray(existingCorrelationId)
       ? existingCorrelationId[0]
-      : (existingCorrelationId ?? requestId);
+      : (existingCorrelationId ?? req.correlationId ?? requestId);
 
     res.setHeader('X-Request-Id', requestId);
     res.setHeader('X-Correlation-Id', correlationId);
@@ -163,7 +163,7 @@ const configureCustomHeaders = (
     req.correlationId = correlationId;
 
     headerLogger.debug(
-      `Processed request ${req.method} ${req.originalUrl ?? req.url} :: requestId=${requestId}`,
+      `Processed request ${req.method} ${req.path} :: requestId=${requestId}`,
     );
 
     next();

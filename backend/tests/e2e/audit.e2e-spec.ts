@@ -15,7 +15,10 @@ import request from 'supertest';
 import { applySecurity } from '../../src/apps/api/security/security-setup';
 import securityConfig from '../../src/shared/config/security.config';
 import { AuditMiddleware } from '../../src/modules/audit/audit.middleware';
-import { AuditService } from '../../src/modules/audit/audit.service';
+import {
+  AuditService,
+  type AuditRecordInput,
+} from '../../src/modules/audit/audit.service';
 
 @Injectable()
 class RejectGuard implements CanActivate {
@@ -49,7 +52,9 @@ class AuditTestModule {}
 
 describe('HTTP audit', () => {
   let app: INestApplication<Server>;
-  const record = jest.fn().mockResolvedValue(undefined);
+  const record = jest
+    .fn<Promise<void>, [AuditRecordInput]>()
+    .mockResolvedValue(undefined);
   beforeAll(async () => {
     const config = new ConfigService({ security: securityConfig() });
     config.set('security.cors.allowedOrigins', ['http://trusted.test']);
@@ -76,42 +81,93 @@ describe('HTTP audit', () => {
     ['guarded', 401],
     ['failure', 500],
     ['missing', 404],
-  ] as const)('records exactly one audit for %s', async (path, status) => {
-    await request(app.getHttpServer())
-      .get(`/${path}`)
-      .set('authorization', 'secret-authorization')
-      .expect(status);
+  ] as const)(
+    'admits and completes the same audit for %s',
+    async (path, status) => {
+      await request(app.getHttpServer())
+        .get(`/${path}`)
+        .set('authorization', 'secret-authorization')
+        .expect(status);
+      expect(record).toHaveBeenCalledTimes(2);
+      const receipt = record.mock.calls[0][0] as {
+        eventId: string;
+        phase: string;
+        revision: number;
+      };
+      expect(receipt).toMatchObject({ phase: 'received', revision: 0 });
+      expect(record.mock.calls[1][0]).toMatchObject({
+        eventId: receipt.eventId,
+        phase: 'completed',
+        revision: 1,
+      });
+      expect(record).toHaveBeenCalledWith(
+        expect.objectContaining({ statusCode: status }),
+      );
+      expect(JSON.stringify(record.mock.calls)).not.toContain('secret-');
+    },
+  );
+
+  it('rejects the request before executing business logic when audit admission fails', async () => {
+    record.mockRejectedValueOnce(new Error('RabbitMQ unavailable'));
+    await request(app.getHttpServer()).get('/success').expect(503);
     expect(record).toHaveBeenCalledTimes(1);
-    expect(record).toHaveBeenCalledWith(
-      expect.objectContaining({ statusCode: status }),
-    );
-    expect(JSON.stringify(record.mock.calls)).not.toContain('secret-');
   });
 
-  it('preserves a successful response when Redis rejects the audit', async () => {
-    record.mockRejectedValueOnce(new Error('Redis unavailable'));
+  it('waits for the admission confirmation before invoking the route', async () => {
+    let confirm!: () => void;
+    let admitted!: () => void;
+    const admissionStarted = new Promise<void>((resolve) => {
+      admitted = resolve;
+    });
+    const confirmation = new Promise<void>((resolve) => {
+      confirm = resolve;
+    });
+    record.mockImplementationOnce(() => {
+      admitted();
+      return confirmation;
+    });
+    let responded = false;
+    const response = request(app.getHttpServer())
+      .get('/success')
+      .then((result) => {
+        responded = true;
+        return result;
+      });
+    await admissionStarted;
+    expect(responded).toBe(false);
+    expect(record).toHaveBeenCalledTimes(1);
+    confirm();
+    expect((await response).status).toBe(200);
+    expect(record).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the committed response when outcome publication fails after admission', async () => {
+    record
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('Broker disconnected'));
     await request(app.getHttpServer()).get('/success').expect(200);
-    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledTimes(2);
+    expect(record.mock.calls[0][0]).toMatchObject({ phase: 'received' });
   });
 
-  it('records a malformed JSON rejection exactly once', async () => {
+  it('records admission and outcome for malformed JSON', async () => {
     await request(app.getHttpServer())
       .post('/success')
       .set('Content-Type', 'application/json')
       .send('{"invalid"')
       .expect(400);
-    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledTimes(2);
     expect(record).toHaveBeenCalledWith(
       expect.objectContaining({ statusCode: 400, success: false }),
     );
   });
 
-  it('records a denied CORS origin as a forbidden request exactly once', async () => {
+  it('records admission and forbidden outcome for denied CORS', async () => {
     await request(app.getHttpServer())
       .get('/success')
       .set('Origin', 'http://blocked.test')
       .expect(403);
-    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledTimes(2);
     expect(record).toHaveBeenCalledWith(
       expect.objectContaining({ statusCode: 403, success: false }),
     );

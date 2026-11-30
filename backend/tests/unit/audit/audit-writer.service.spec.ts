@@ -1,6 +1,6 @@
 import type { Model } from 'mongoose';
 import { AuditWriterService } from '../../../src/modules/audit/audit-writer.service';
-import type { AuditEventDocument } from '../../../src/modules/audit/schemas/audit-event.schema';
+import type { AuditEvent } from '../../../src/modules/audit/schemas/audit-event.schema';
 
 describe('AuditWriterService', () => {
   it('uses the same event identifier for idempotent redelivery', async () => {
@@ -8,7 +8,7 @@ describe('AuditWriterService', () => {
     const updateOne = jest.fn().mockReturnValue({ exec });
     const writer = new AuditWriterService({
       updateOne,
-    } as unknown as Model<AuditEventDocument>);
+    } as unknown as Model<AuditEvent>);
     const event = {
       eventId: 'event-1',
       action: 'vehicle.created',
@@ -21,7 +21,7 @@ describe('AuditWriterService', () => {
     await writer.persist(event);
 
     expect(updateOne).toHaveBeenCalledWith(
-      { eventId: 'event-1' },
+      expect.objectContaining({ eventId: 'event-1' }),
       expect.anything(),
       { upsert: true, runValidators: true, timestamps: false },
     );

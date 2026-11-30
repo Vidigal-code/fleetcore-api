@@ -1,6 +1,6 @@
 import type { Server } from 'node:http';
 
-import { Controller, Get, type INestApplication } from '@nestjs/common';
+import { Controller, Get, Logger, type INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -91,6 +91,24 @@ describe('HTTP security policy', () => {
       'x-request-id': 'request-123',
       'x-correlation-id': 'correlation-456',
     });
+  });
+
+  it('omits sensitive query parameters from request logs', async () => {
+    const debug = jest
+      .spyOn(Logger.prototype, 'debug')
+      .mockImplementation(() => undefined);
+    app = await createApplication(security);
+
+    await request(app.getHttpServer() as Server)
+      .get('/health?token=private-query-value')
+      .expect(200);
+
+    expect(debug).toHaveBeenCalledWith(
+      expect.stringContaining('Processed request GET /health ::'),
+    );
+    expect(JSON.stringify(debug.mock.calls)).not.toContain(
+      'private-query-value',
+    );
   });
 
   it.each([

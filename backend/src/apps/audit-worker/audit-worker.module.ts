@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
-import redisConfig from '../../shared/config/redis.config';
 import messagingConfig from '../../shared/config/messaging.config';
 import auditConfig from '../../shared/config/audit.config';
+import { MessagingModule } from '../../modules/messaging/messaging.module';
 import { AuditEventsConsumer } from '../../modules/audit/consumers/audit-events.consumer';
 import { AuditWriterService } from '../../modules/audit/audit-writer.service';
 import {
@@ -15,8 +15,9 @@ import {
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
-      load: [redisConfig, messagingConfig, auditConfig],
+      load: [messagingConfig, auditConfig],
     }),
+    MessagingModule,
     MongooseModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({

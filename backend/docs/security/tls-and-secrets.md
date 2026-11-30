@@ -9,8 +9,8 @@
 
 O template de configuração é [envexample.txt](../../../envexample.txt), na raiz. [backend/envexample.txt](../../envexample.txt) apenas referencia esse arquivo.
 
-- Para Docker Compose, copie o template para `.env` na raiz e preencha `SQLSERVER_PASSWORD`, `JWT_SECRET` e `ADMIN_PASSWORD` antes de executar `docker compose up --build`.
-- Para executar a API e o worker localmente, copie o mesmo template para `backend/.env` e ajuste `SQLSERVER_HOST`, `REDIS_HOST` e o host de `MONGO_URI` para `localhost`. Os comandos ficam no [README do backend](../../README.md).
+- Para Docker Compose, copie o template para `.env` na raiz e preencha `SQLSERVER_PASSWORD`, `JWT_SECRET`, `ADMIN_PASSWORD` e `RABBITMQ_PASSWORD` antes de executar `docker compose up --build`.
+- Para executar a API e o worker localmente, copie o mesmo template para `backend/.env` e ajuste `SQLSERVER_HOST`, `REDIS_HOST`, `RABBITMQ_URL` e o host de `MONGO_URI` para `localhost`. Os comandos ficam no [README do backend](../../README.md).
 - A [validação de ambiente](../../src/shared/config/env.validation.ts) exige `JWT_SECRET` com pelo menos 32 caracteres e `ADMIN_PASSWORD` com pelo menos 12. Use valores aleatórios e exclusivos por ambiente; não versione arquivos `.env` nem exponha seus valores em logs.
 - O seed cria o administrador `aivacol` quando ele ainda não existe. Alterar `ADMIN_PASSWORD` não troca a senha de um usuário já criado. A troca de senha autenticada usa `POST /api/auth/update/password`.
 - As senhas informadas no cadastro e na troca de senha devem ter pelo menos 12 caracteres, incluindo maiúscula, minúscula, número e símbolo.
@@ -28,19 +28,15 @@ O único guard de rate limit usa Redis por usuário ou IP e endpoint. `RATE_LIMI
 
 ### Auditoria assíncrona
 
-O fluxo é API → fila Redis/BullMQ → audit-worker → MongoDB. A API não conecta ao MongoDB. A auditoria HTTP é enfileirada após o encerramento da resposta; uma falha de publicação é registrada em log, sem reabrir a resposta nem garantir entrega desse evento.
+Antes de executar o handler, o middleware publica `phase: received`, `revision: 0` em uma fila quorum durável e aguarda a confirmação do RabbitMQ. Falha de confirmação retorna 503 antes da operação de negócio. Ao concluir ou interromper a conexão HTTP, publica o resultado `completed` ou `aborted`, revisão 1, com o mesmo `eventId`. A API não conecta ao MongoDB. O worker espera os índices e persiste por upsert ordenado antes de confirmar a mensagem; uma revisão antiga nunca sobrescreve a conclusão.
 
-O middleware é registrado antes do parser JSON e do CORS, cobrindo também respostas 400 por JSON malformado, 403 por origem recusada, 401 e 404. Cada resposta concluída gera um evento; conexões interrompidas antes do encerramento e falhas antes do enqueue não têm garantia de entrega.
+`AUDIT_MAX_ATTEMPTS` limita as tentativas totais, incluindo a primeira. RabbitMQ 4.4.1 usa retry nativo de filas quorum com atraso linear entre `AUDIT_RETRY_DELAY_MS` e `AUDIT_RETRY_MAX_DELAY_MS`; apenas falhas transitórias são reenfileiradas com reject. Mensagens inválidas, erros permanentes e tentativas esgotadas seguem para a fila quorum `${AUDIT_QUEUE_NAME}.dlq`, via dead-lettering com confirmação. Corrija a causa e republique a mensagem para a fila original com publisher confirm antes de removê-la da DLQ. Não repita a gravação HTTP para recuperar auditoria. Monitore profundidade, idade, redeliveries e espaço em disco.
 
-O worker aguarda os índices Mongo estarem prontos antes de consumir, valida a mensagem e faz um upsert por `eventId` antes de concluir o job. Falhas transitórias do MongoDB recebem retry com backoff exponencial; mensagens inválidas e falhas permanentes encerram as tentativas imediatamente. Os jobs que terminam em `failed` permanecem na própria fila como DLQ.
+A confirmação do recibo permite rastrear toda requisição admitida, incluindo 400, 401, 403 e 404. Se o processo cair ou a publicação final falhar depois da admissão, o recibo permanece `received`: o resultado é desconhecido e precisa de investigação, sem inventar sucesso. Falha antes da confirmação impede a operação e pode deixar apenas logs locais; não existe transação distribuída ou outbox. A entrega é pelo menos uma vez, com deduplicação e ordenação por `eventId`/`revision`. O Compose usa um nó RabbitMQ; quorum em um único nó não oferece alta disponibilidade. Volumes, backups e um cluster replicado são decisões operacionais distintas.
 
-- `AUDIT_QUEUE_NAME`: nome compartilhado entre produtor e worker.
-- `AUDIT_MAX_ATTEMPTS`: total máximo de tentativas, incluindo a primeira.
-- `AUDIT_RETRY_DELAY_MS`: atraso inicial do backoff em milissegundos.
-- `WORKER_CONCURRENCY`: quantidade de jobs processados simultaneamente.
-- `AUDIT_COMPLETED_RETENTION`: limite de jobs concluídos mantidos para inspeção.
+RepositoryCacheService consulta a geração em `fleet_cache_state` no SQL Server e usa esse valor nas chaves Redis de lista e detalhe. Criar, alterar ou remover veículos e modificar associações de marcas troca a geração na mesma transação SQL da alteração. Se a geração não puder ser atualizada, toda a operação sofre rollback. Redis indisponível gera warning e a leitura retorna do SQL; sua recuperação não restaura entradas antigas. TTL vem de `REDIS_TTL_SECONDS`. A implementação acrescenta uma leitura SQL pequena por consulta e dispensa SCAN, locks e invalidação Redis após commit. O fallback do cache não elimina a dependência Redis das sessões e do rate limit; esses controles continuam podendo recusar a requisição quando Redis não está disponível.
 
-O [Compose](../../../docker-compose.yml) habilita AOF e `noeviction` no Redis e mantém volumes para Redis, MongoDB e SQL Server. Isso não substitui backups e monitoramento. Inspecione a causa dos jobs falhos antes de reprocessá-los; não há uma API administrativa de DLQ implementada. O [consumer](../../src/modules/audit/consumers/audit-events.consumer.ts) define quais falhas são recuperáveis.
+`created_by` em users, brands, models e vehicles é uma FK para users.id, com exclusão restrita. Requisições usam o identificador JWT `sub`; o administrador inicial referencia seu próprio ID. A migração converte IDs e nicknames legados conhecidos; `system` exige o usuário `aivacol`. Autores desconhecidos interrompem a migração sem apagar dados e precisam de mapeamento explícito. A importação valida todo o JSON antes de escrever, usa o administrador configurado, aplica uma transação única e muda a geração do cache no mesmo commit. Placas já existentes são contabilizadas como ignoradas.
 
 ### TLS e implantação
 
@@ -56,6 +52,19 @@ O Compose fornecido atende à execução local e expõe portas de banco e cache;
 
 Não há recursos AWS, WAF, Vault ou pipeline de rotação provisionados por este repositório.
 
+### Integração SQL Server de teste
+
+Para habilitar os seis cenários reais de migração em `test:cov:all`, configure `SQL_TEST_HOST`, `SQL_TEST_PORT` e `SQL_TEST_PASSWORD_FILE`. O último valor é o caminho absoluto de um arquivo privado contendo somente a senha do usuário `sa` da instância SQL Server de teste; restrinja a leitura desse arquivo e mantenha-o fora do repositório. Sem `SQL_TEST_PASSWORD_FILE`, essa suíte é ignorada, não aprovada. Redis, RabbitMQ e MongoDB de teste continuam necessários conforme as demais variáveis de integração.
+
+Use uma instância dedicada a testes, nunca produção. A suíte cria o banco exclusivo `fleetcore_bonus_model`, recria suas tabelas entre cenários e exclui o banco ao terminar. Ela não reutiliza um banco existente com esse nome. Os workflows já configuram as variáveis e o arquivo privado; localmente, exporte os valores no terminal antes de executar, a partir da raiz do repositório:
+
+```sh
+export SQL_TEST_HOST=127.0.0.1
+export SQL_TEST_PORT=1433
+export SQL_TEST_PASSWORD_FILE=/absolute/private/sql-test-password
+npm --prefix backend run test:cov:all
+```
+
 </details>
 
 ## 🇺🇸 English Description
@@ -67,8 +76,8 @@ Não há recursos AWS, WAF, Vault ou pipeline de rotação provisionados por est
 
 The configuration template is [envexample.txt](../../../envexample.txt) at the repository root. [backend/envexample.txt](../../envexample.txt) only points to that file.
 
-- For Docker Compose, copy the template to `.env` at the root and set `SQLSERVER_PASSWORD`, `JWT_SECRET`, and `ADMIN_PASSWORD` before running `docker compose up --build`.
-- To run the API and worker locally, copy the same template to `backend/.env` and change `SQLSERVER_HOST`, `REDIS_HOST`, and the host in `MONGO_URI` to `localhost`. Commands are listed in the [backend README](../../README.md).
+- For Docker Compose, copy the template to `.env` at the root and set `SQLSERVER_PASSWORD`, `JWT_SECRET`, `ADMIN_PASSWORD`, and `RABBITMQ_PASSWORD` before running `docker compose up --build`.
+- To run the API and worker locally, copy the same template to `backend/.env` and change `SQLSERVER_HOST`, `REDIS_HOST`, `RABBITMQ_URL`, and the host in `MONGO_URI` to `localhost`. Commands are listed in the [backend README](../../README.md).
 - [Environment validation](../../src/shared/config/env.validation.ts) requires at least 32 characters for `JWT_SECRET` and 12 for `ADMIN_PASSWORD`. Use random, unique values for each environment; keep `.env` files out of version control and their values out of logs.
 - The seed creates the `aivacol` administrator when it does not exist. Changing `ADMIN_PASSWORD` does not change an existing user's password. Authenticated password changes use `POST /api/auth/update/password`.
 - Passwords submitted for registration and password changes require at least 12 characters, including uppercase, lowercase, a number, and a symbol.
@@ -86,19 +95,15 @@ The single rate limit guard uses Redis per user or IP and endpoint. `RATE_LIMIT_
 
 ### Asynchronous auditing
 
-The flow is API → Redis/BullMQ queue → audit-worker → MongoDB. The API does not connect to MongoDB. HTTP audit events are queued after the response finishes; publishing failures are logged without reopening the response or guaranteeing delivery of that event.
+Before executing the handler, middleware publishes `phase: received`, `revision: 0` to a durable quorum queue and waits for RabbitMQ confirmation. A confirmation failure returns 503 before the business operation. HTTP completion or connection interruption publishes a `completed` or `aborted` result, revision 1, with the same `eventId`. The API does not connect to MongoDB. The worker waits for indexes and performs an ordered upsert before acknowledging the message; an older revision never overwrites completion.
 
-The middleware is registered before the JSON parser and CORS, also covering malformed JSON responses (400), rejected origins (403), 401, and 404. Each completed response produces one event; connections interrupted before completion and failures before enqueueing have no delivery guarantee.
+`AUDIT_MAX_ATTEMPTS` limits total attempts, including the first. RabbitMQ 4.4.1 uses native quorum queue retries with linear delay between `AUDIT_RETRY_DELAY_MS` and `AUDIT_RETRY_MAX_DELAY_MS`; only transient failures are rejected for requeue. Invalid messages, permanent errors and exhausted attempts reach the `${AUDIT_QUEUE_NAME}.dlq` quorum queue through confirmed dead-lettering. Fix the cause and republish the message to the original queue with publisher confirmation before removing it from the DLQ. Do not replay HTTP writes to recover audit events. Monitor depth, age, redeliveries and disk capacity.
 
-The worker waits until Mongo indexes are ready before consuming, validates the message, and upserts by `eventId` before completing the job. Transient MongoDB failures receive retries with exponential backoff; invalid messages and permanent failures stop attempts immediately. Jobs ending in `failed` remain in the same queue as the DLQ.
+A confirmed receipt makes every admitted request traceable, including 400, 401, 403 and 404 responses. If the process stops or final publication fails after admission, the receipt remains `received`: the outcome is unknown and needs investigation, without inventing success. Failure before confirmation prevents the operation and may leave only local logs; there is no distributed transaction or outbox. Delivery is at least once, with deduplication and ordering by `eventId`/`revision`. Compose uses one RabbitMQ node; a single-node quorum queue does not provide high availability. Volumes, backups and a replicated cluster are separate operational decisions.
 
-- `AUDIT_QUEUE_NAME`: queue name shared by producer and worker.
-- `AUDIT_MAX_ATTEMPTS`: maximum total attempts, including the first.
-- `AUDIT_RETRY_DELAY_MS`: initial backoff delay in milliseconds.
-- `WORKER_CONCURRENCY`: number of jobs processed concurrently.
-- `AUDIT_COMPLETED_RETENTION`: number of completed jobs retained for inspection.
+RepositoryCacheService reads the generation from SQL Server `fleet_cache_state` and includes it in Redis list/detail keys. Creating, updating or deleting vehicles and changing brand relationships rotates the generation in the same SQL transaction as the mutation. A generation update failure rolls back the entire operation. Unavailable Redis produces a warning and reads return SQL results; reconnecting cannot restore old entries. `REDIS_TTL_SECONDS` controls expiry. This adds one small SQL read per query and needs no SCAN, locks or Redis invalidation after commit. Cache fallback does not remove the Redis dependency of sessions and rate limiting; those controls may still reject requests while Redis is unavailable.
 
-[Compose](../../../docker-compose.yml) enables Redis AOF and `noeviction` and retains volumes for Redis, MongoDB, and SQL Server. This does not replace backups and monitoring. Inspect failed jobs before replaying them; no administrative DLQ API is implemented. The [consumer](../../src/modules/audit/consumers/audit-events.consumer.ts) defines recoverable failures.
+`created_by` on users, brands, models and vehicles is a foreign key to users.id with restricted deletion. Requests use the JWT `sub` identifier; the initial administrator references its own ID. The migration resolves known legacy IDs and nicknames; `system` requires the `aivacol` user. Unknown authors stop migration without deleting data and require explicit mapping. Import validates the whole JSON before writes, uses the configured administrator, runs in one transaction and rotates cache generation in the same commit. Existing license plates count as skipped.
 
 ### TLS and deployment
 
@@ -113,5 +118,18 @@ The supplied Compose supports local execution and exposes database and cache por
 5. Validate with `nginx -t` and test login and a protected route through HTTPS. Review forwarded headers and client identification in the proxy and application.
 
 This repository does not provision AWS resources, WAF, Vault, or a rotation pipeline.
+
+### SQL Server test integration
+
+To enable the six real migration scenarios in `test:cov:all`, configure `SQL_TEST_HOST`, `SQL_TEST_PORT` and `SQL_TEST_PASSWORD_FILE`. The last value is the absolute path to a private file containing only the test SQL Server instance’s `sa` password; restrict file access and keep it outside the repository. Without `SQL_TEST_PASSWORD_FILE`, this suite is skipped, not passed. Test Redis, RabbitMQ and MongoDB remain required through the other integration variables.
+
+Use an instance dedicated to testing, never production. The suite creates its exclusive `fleetcore_bonus_model` database, recreates its tables between scenarios and drops the database on completion. It does not reuse an existing database with that name. Workflows already configure these variables and the private file; locally, export the values in your terminal before running from the repository root:
+
+```sh
+export SQL_TEST_HOST=127.0.0.1
+export SQL_TEST_PORT=1433
+export SQL_TEST_PASSWORD_FILE=/absolute/private/sql-test-password
+npm --prefix backend run test:cov:all
+```
 
 </details>
